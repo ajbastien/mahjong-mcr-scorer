@@ -1,0 +1,22 @@
+.git
+.gitignore
+node_modules
+npm-debug.log*
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md
+LICENSE
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+
+# Dev-only source/artifacts not needed at runtime
+Tiles.png
+analyze_tiles.cjs
+check_gaps.cjs
+create_placeholders.cjs
+slice_tiles.cjs
+test_scorer.mjs

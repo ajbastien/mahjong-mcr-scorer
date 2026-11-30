@@ -1,0 +1,21 @@
+{
+  "name": "mahjong-mcr-scorer",
+  "version": "1.0.0",
+  "description": "iOS PWA Chinese Mahjong (MCR) hand scorer with graphical tile picker",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node test_scorer.mjs"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "canvas": "^3.2.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

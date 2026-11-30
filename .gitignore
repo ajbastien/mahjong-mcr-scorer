@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.env
+.env.*
+
+# Local/dev artifacts
+Tiles.png
+analyze_tiles.cjs
+check_gaps.cjs
+create_placeholders.cjs
+slice_tiles.cjs
+
+# Temp
+*.tmp
+*.swp

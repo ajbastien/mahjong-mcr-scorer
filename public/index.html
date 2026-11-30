@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MCR Scorer">
+  <meta name="theme-color" content="#7c3aed">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.svg">
+  <title>MCR Mahjong Scorer</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="app-header">
+      <button class="icon-btn" id="btnMenu" aria-label="Menu">&#9776;</button>
+      <h1>MCR <span class="sub">Scorer</span></h1>
+      <button class="icon-btn" id="btnClear" aria-label="Clear hand">&#128465;</button>
+    </header>
+
+    <!-- Hand summary strip -->
+    <section class="hand-strip" id="handStrip">
+      <div class="hand-strip__empty" id="handStripEmpty">No tiles entered yet</div>
+      <div class="hand-strip__tiles" id="handStripTiles"></div>
+      <div class="hand-strip__flowers" id="handStripFlowers" aria-label="Flowers"></div>
+    </section>
+
+    <!-- Main content area (switches screens) -->
+    <main class="main" id="main">
+      <!-- Screen: Hand entry / scoring -->
+      <section class="screen" id="screenHand" aria-hidden="false">
+        <div class="toolbar set-toolbar">
+          <button class="btn set-btn" id="btnAddPungConcealed">+ Pung (Concealed)</button>
+          <button class="btn set-btn" id="btnAddPungMelded">+ Pung (Melded)</button>
+          <button class="btn set-btn" id="btnAddKongConcealed">+ Kong (Concealed)</button>
+          <button class="btn set-btn" id="btnAddKongMelded">+ Kong (Melded)</button>
+          <button class="btn set-btn" id="btnAddChowConcealed">+ Chow (Concealed)</button>
+          <button class="btn set-btn" id="btnAddChowMelded">+ Chow (Melded)</button>
+          <button class="btn set-btn" id="btnAddPair">+ Pair</button>
+          <button class="btn set-btn" id="btnAddFlower">+ Flower</button>
+        </div>
+
+        <div class="entries" id="entries">
+          <!-- groups/pair/flowers rendered here -->
+        </div>
+
+        <div class="win-controls card">
+          <h3>How did you win?</h3>
+          <div class="field-row">
+            <label>Win method</label>
+            <select id="winMethod">
+              <option value="selfdraw">Self-drawn</option>
+              <option value="discard" selected>By discard</option>
+              <option value="robkong">Robbing the Kong</option>
+              <option value="lasttile">Last tile of wall</option>
+            </select>
+          </div>
+          <div class="field-row" id="rowSeatPrev">
+            <label>Seat wind</label>
+            <select id="seatWind">
+              <option value="">None</option><option value="E" selected>East</option><option value="S">South</option><option value="W">West</option><option value="N">North</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label>Prevalent wind</label>
+            <select id="prevalentWind">
+              <option value="">None</option><option value="E" selected>East</option><option value="S">South</option><option value="W">West</option><option value="N">North</option>
+            </select>
+          </div>
+          <div class="field-row" id="rowWait">
+            <label>Waiting on (wait type)</label>
+            <select id="waitType">
+              <option value="auto">Detect automatically</option>
+              <option value="single">Single wait (pair)</option>
+              <option value="edge">Edge wait (1-2-3 / 7-8-9 end)</option>
+              <option value="closed">Closed wait (middle tile)</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+          <div class="field-row" id="rowWinningTile">
+            <label>Winning tile</label>
+            <button class="tile-pill tile-pill--small" id="btnPickWinningTile" type="button">Pick tile</button>
+          </div>
+        </div>
+
+        <div class="result-card card" id="resultCard" style="display:none">
+          <div class="result-header">
+            <span class="badge" id="badgeWinnable">✓ Valid MCR hand</span>
+            <span class="badge badge--total" id="badgeTotal">0 points</span>
+          </div>
+          <div class="fan-list" id="fanList">
+            <!-- scoring elements listed here -->
+          </div>
+          <div class="result-footer">
+            <div class="small">Base: <span id="valBase">0</span> &nbsp;|&nbsp; Flowers: <span id="valFlowers">0</span></div>
+            <div class="small warn" id="valMin8" style="display:none">Needs 8+ points to win (flowers excluded)</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen: Tile picker -->
+      <section class="screen picker-screen" id="screenPicker" aria-hidden="true">
+        <header class="picker-header">
+          <button class="icon-btn" id="btnBackToHand" style="flex-shrink:0">&#8592;</button>
+          <div class="picker-header__center">
+            <h2 id="pickerTitle">Pick a tile</h2>
+            <span class="picker-sub" id="pickerSub">Tap a tile to add it</span>
+          </div>
+          <button class="btn btn--primary" id="btnPickerDone" style="display:none;padding:6px 12px;font-size:13px;flex-shrink:0">Done</button>
+        </header>
+
+        <div class="picker-tabs" role="tablist">
+          <button class="tab tab--active" data-tab="suits">Suits</button>
+          <button class="tab" data-tab="honors">Honors</button>
+          <button class="tab" data-tab="flowers">Flowers</button>
+        </div>
+
+        <div class="picker-grid" id="pickerGrid">
+          <!-- tiles rendered by JS -->
+        </div>
+
+        <div class="picker-hint" id="pickerHint">Select a category above, then tap a tile.</div>
+        <div class="picker-footer" id="pickerFooter" style="display:none">
+          <button class="btn btn--primary btn-full" id="btnPickerDoneFooter" style="padding:12px;font-size:15px">Done selecting flowers</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-item nav-item--active" id="navScore" aria-current="page">
+        <span class="nav-icon">&#128214;</span><span class="nav-label">Score</span>
+      </button>
+      <button class="nav-item" id="navRules">
+        <span class="nav-icon">&#128218;</span><span class="nav-label">Rules</span>
+      </button>
+    </nav>
+
+    <!-- Rules modal -->
+    <dialog class="modal" id="modalRules">
+      <div class="modal-backdrop" id="backdropRules"></div>
+      <div class="modal-panel">
+        <button class="modal-close" id="btnCloseRules">&#10006;</button>
+        <h2>Rules covered — Chinese MCR</h2>
+        <div class="rules-content" id="rulesContent">
+          <p class="small muted">Loading rule coverage&hellip;</p>
+        </div>
+        <button class="btn btn-full" id="btnCloseRulesBottom">Got it</button>
+      </div>
+    </dialog>
+
+    <!-- Winning tile picker overlay (pick from tiles already in hand) -->
+    <dialog class="modal" id="modalWinTile">
+      <div class="modal-backdrop" id="backdropWinTile"></div>
+      <div class="modal-panel">
+        <button class="modal-close" id="btnCloseWinTile">&#10006;</button>
+        <h2>Select winning tile</h2>
+        <p class="small muted" style="padding:0 18px;margin:0 0 8px">Tap a tile from your current hand</p>
+        <div class="picker-grid" id="winTileGrid"></div>
+        <div class="picker-hint" id="winTileHint"></div>
+      </div>
+    </dialog>
+
+    <!-- Confirm clear modal -->
+    <dialog class="modal" id="modalClear">
+      <div class="modal-backdrop" id="backdropClear"></div>
+      <div class="modal-panel" style="top:auto;bottom:0;left:0;right:0;border-radius:18px 18px 0 0;max-height:none;">
+        <div style="padding:20px 18px 10px">
+          <h2 style="margin:0 0 8px;font-size:18px">Clear hand?</h2>
+          <p class="small muted" style="margin:0">This will remove all sets, pair, flowers, and winning tile selection.</p>
+        </div>
+        <div style="display:flex;gap:10px;padding:12px 18px 20px">
+          <button class="btn" id="btnClearCancel" style="flex:1;padding:12px">Cancel</button>
+          <button class="btn btn--danger" id="btnClearConfirm" style="flex:1;padding:12px;background:#dc2626;border-color:#dc2626;color:#fff">Clear</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" aria-live="polite"></div>
+  </div>
+
+  <script type="module">
+    import { scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage } from '/js/scorer.js';
+    import * as ui from '/js/ui.js';
+
+    // Bootstrap
+    ui.init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage });
+  </script>
+</body>
+</html>

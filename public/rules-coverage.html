@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rules Coverage — MCR Scorer</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <style>
+    body { padding: 14px; background: var(--bg); }
+    h2 { font-size: 17px; color: var(--accent); margin-top: 16px; text-transform: uppercase; letter-spacing: 0.3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+    th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+    th { background: var(--surface); }
+    .pts { font-weight: 800; color: var(--accent); white-space: nowrap; }
+    .covered { color: #4ade80; }
+    .partial { color: #fbbf24; }
+    .gap { color: #fca5a5; }
+    .note { font-size: 12.5px; color: var(--muted); margin: 6px 0 14px; line-height: 1.5; }
+    a.back { color: var(--accent); text-decoration: none; }
+    a.back:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <a class="back" href="/">&#8592; Back to scorer</a>
+
+  <h1 style="font-size:20px;margin-bottom:8px">Chinese MCR — Rules Coverage</h1>
+  <p class="note">This app implements the <b>Mahjong Competition Rules (MCR / Chinese Official)</b> 81-fan scoring system.
+  Winning requires a legal 14-tile hand worth <b>8+ points</b> (flowers excluded from the minimum). Each flower/season adds 1 point after qualification.</p>
+
+  <h2>Hand structures accepted</h2>
+  <table>
+    <tr><th>Structure</th><th>Tiles</th><th>Covered</th></tr>
+    <tr><td>Standard hand</td><td>4 sets (chow/pung/kong) + 1 pair</td><td><span class="covered">Yes</span></td></tr>
+    <tr><td>Seven Pairs</td><td>7 pairs</td><td><span class="covered">Yes</span></td></tr>
+    <tr><td>Thirteen Orphans</td><td>13 terminals/honors + pair of 14th</td><td><span class="covered">Yes</span></td></tr>
+  </table>
+
+  <h2>Win method &amp; context</h2>
+  <table>
+    <tr><th>Option</th><th>Covered</th><th>Notes</th></tr>
+    <tr><td>Self-drawn</td><td class="covered">Yes</td><td>+1 pt Self-Drawn (#80)</td></tr>
+    <tr><td>Win by discard</td><td class="covered">Yes</td><td>+2 pt Concealed Hand if fully concealed (#62)</td></tr>
+    <tr><td>Robbing the Kong</td><td class="covered">Yes</td><td>+8 pts (#47)</td></tr>
+    <tr><td>Last tile of wall</td><td class="covered">Yes</td><td>+4 pts Last Tile (#58)</td></tr>
+    <tr><td>Seat wind / Prevalent wind</td><td class="covered">Yes</td><td>+2 pts each when punged (#60/#61)</td></tr>
+    <tr><td>Wait type (edge/closed/single)</td><td class="covered">Yes</td><td>+1 pt each (#77/#78/#79)</td></tr>
+  </table>
+
+  <h2>Scoring elements (fan) implemented</h2>
+  <p class="note">Point values per the official MCR table. Overlaps follow the MCR non-repeat principles (curated subset of the full rulebook).</p>
+  <table>
+    <tr><th>#</th><th>Fan</th><th>Pts</th><th>Covered</th><th>Notes / limitations</th></tr>
+
+    <!-- 88 -->
+    <tr><td>1</td><td>Big Four Winds</td><td class="pts">88</td><td class="covered">Yes</td><td>Pungs/kongs of all 4 winds</td></tr>
+    <tr><td>2</td><td>Big Three Dragons</td><td class="pts">88</td><td class="covered">Yes</td><td>Pungs/kongs of all 3 dragons</td></tr>
+    <tr><td>3</td><td>All Green</td><td class="pts">88</td><td class="covered">Yes</td><td>2,3,4,6,8 Bamboo + Green Dragon only</td></tr>
+    <tr><td>4</td><td>Nine Gates</td><td class="pts">88</td><td class="covered">Yes</td><td>1112345678999 + 14th same suit</td></tr>
+    <tr><td>5</td><td>Four Kongs</td><td class="pts">88</td><td class="covered">Yes</td><td>Any 4 kongs</td></tr>
+    <tr><td>6</td><td>Seven Shifted Pairs</td><td class="pts">88</td><td class="gap">No</td><td>Special hand not modeled in picker UI</td></tr>
+    <tr><td>7</td><td>Thirteen Orphans</td><td class="pts">88</td><td class="covered">Yes</td><td>12 distinct terminals/honors + pair</td></tr>
+
+    <!-- 64 -->
+    <tr><td>8</td><td>All Terminals</td><td class="pts">64</td><td class="covered">Yes</td><td>All 1/9 tiles, no honors</td></tr>
+    <tr><td>9</td><td>Little Four Winds</td><td class="pts">64</td><td class="covered">Yes</td><td>3 wind pungs + pair of 4th</td></tr>
+    <tr><td>10</td><td>Little Three Dragons</td><td class="pts">64</td><td class="covered">Yes</td><td>2 dragon pungs + pair of 3rd</td></tr>
+    <tr><td>11</td><td>All Honors</td><td class="pts">64</td><td class="covered">Yes</td><td>All sets/pair are honors</td></tr>
+    <tr><td>12</td><td>Four Concealed Pungs</td><td class="pts">64</td><td class="covered">Yes</td><td>4 concealed pungs/kongs</td></tr>
+    <tr><td>13</td><td>Pure Terminal Chows</td><td class="pts">64</td><td class="covered">Yes</td><td>123 &amp; 789 twice + pair of 5s, one suit</td></tr>
+
+    <!-- 48 -->
+    <tr><td>14</td><td>Quadruple Chow</td><td class="pts">48</td><td class="covered">Yes</td><td>4 identical chows, same suit</td></tr>
+    <tr><td>15</td><td>Four Pure Shifted Pungs</td><td class="pts">48</td><td class="covered">Yes</td><td>4 pungs same suit, shifted by 1</td></tr>
+
+    <!-- 32 -->
+    <tr><td>16</td><td>Four Shifted Chows</td><td class="pts">32</td><td class="covered">Yes</td><td>4 chows same suit, shifted 1 or 2</td></tr>
+    <tr><td>17</td><td>Three Kongs</td><td class="pts">32</td><td class="covered">Yes</td><td>Any 3 kongs</td></tr>
+    <tr><td>18</td><td>All Terminals and Honors</td><td class="pts">32</td><td class="covered">Yes</td><td>All 1/9 or honors</td></tr>
+
+    <!-- 24 -->
+    <tr><td>19</td><td>Seven Pairs</td><td class="pts">24</td><td class="covered">Yes</td><td>7 pairs</td></tr>
+    <tr><td>20</td><td>Greater Honors &amp; Knitted</td><td class="pts">24</td><td class="gap">No</td><td>Special knitted hand not modeled</td></tr>
+    <tr><td>21</td><td>All Even Pungs</td><td class="pts">24</td><td class="covered">Yes</td><td>Pungs of 2/4/6/8 + even pair</td></tr>
+    <tr><td>22</td><td>Full Flush</td><td class="pts">24</td><td class="covered">Yes</td><td>Single suit only</td></tr>
+    <tr><td>23</td><td>Pure Triple Chow</td><td class="pts">24</td><td class="covered">Yes</td><td>3 identical chows, same suit</td></tr>
+    <tr><td>24</td><td>Pure Shifted Pungs</td><td class="pts">24</td><td class="covered">Yes</td><td>3 pungs same suit, shifted by 1</td></tr>
+    <tr><td>25</td><td>Upper Tiles</td><td class="pts">24</td><td class="covered">Yes</td><td>All 7/8/9</td></tr>
+    <tr><td>26</td><td>Middle Tiles</td><td class="pts">24</td><td class="covered">Yes</td><td>All 4/5/6</td></tr>
+    <tr><td>27</td><td>Lower Tiles</td><td class="pts">24</td><td class="covered">Yes</td><td>All 1/2/3</td></tr>
+
+    <!-- 16 -->
+    <tr><td>28</td><td>Pure Straight</td><td class="pts">16</td><td class="covered">Yes</td><td>123, 456, 789 same suit</td></tr>
+    <tr><td>29</td><td>Three-Suited Terminal Chows</td><td class="pts">16</td><td class="covered">Yes</td><td>123+789 in two suits, pair of 5s in 3rd</td></tr>
+    <tr><td>30</td><td>Pure Shifted Chows</td><td class="pts">16</td><td class="covered">Yes</td><td>3 chows same suit, shifted 1 or 2</td></tr>
+    <tr><td>31</td><td>All Fives</td><td class="pts">16</td><td class="covered">Yes</td><td>Every set + pair includes a 5</td></tr>
+    <tr><td>32</td><td>Triple Pung</td><td class="pts">16</td><td class="covered">Yes</td><td>Same-number pung in all 3 suits</td></tr>
+    <tr><td>33</td><td>Three Concealed Pungs</td><td class="pts">16</td><td class="covered">Yes</td><td>3 concealed pungs/kongs</td></tr>
+
+    <!-- 12 -->
+    <tr><td>34</td><td>Lesser Honors &amp; Knitted</td><td class="pts">12</td><td class="gap">No</td><td>Special knitted hand not modeled</td></tr>
+    <tr><td>35</td><td>Knitted Straight</td><td class="pts">12</td><td class="gap">No</td><td>Special knitted hand not modeled</td></tr>
+    <tr><td>36</td><td>Upper Four</td><td class="pts">12</td><td class="covered">Yes</td><td>Suit tiles all 6-9</td></tr>
+    <tr><td>37</td><td>Lower Four</td><td class="pts">12</td><td class="covered">Yes</td><td>Suit tiles all 1-4</td></tr>
+    <tr><td>38</td><td>Big Three Winds</td><td class="pts">12</td><td class="covered">Yes</td><td>Pungs of 3 winds</td></tr>
+
+    <!-- 8 -->
+    <tr><td>39</td><td>Mixed Straight</td><td class="pts">8</td><td class="covered">Yes</td><td>123/456/789 across 3 suits</td></tr>
+    <tr><td>40</td><td>Reversible Tiles</td><td class="pts">8</td><td class="covered">Yes</td><td>Symmetrical tiles only</td></tr>
+    <tr><td>41</td><td>Mixed Triple Chow</td><td class="pts">8</td><td class="covered">Yes</td><td>Same chow in all 3 suits</td></tr>
+    <tr><td>42</td><td>Mixed Shifted Pungs</td><td class="pts">8</td><td class="covered">Partial</td><td>Consecutive-number pungs across suits</td></tr>
+    <tr><td>43</td><td>Chicken Hand</td><td class="pts">8</td><td class="covered">Yes</td><td>Auto-awarded when base = 0</td></tr>
+    <tr><td>44</td><td>Last Tile Draw</td><td class="pts">8</td><td class="gap">No</td><td>Merged into #58 Last Tile (4 pts)</td></tr>
+    <tr><td>45</td><td>Last Tile Claim</td><td class="pts">8</td><td class="gap">No</td><td>Merged into #58 Last Tile (4 pts)</td></tr>
+    <tr><td>46</td><td>Out with Replacement Tile</td><td class="pts">8</td><td class="gap">No</td><td>Context not tracked</td></tr>
+    <tr><td>47</td><td>Robbing the Kong</td><td class="pts">8</td><td class="covered">Yes</td><td>Win method selection</td></tr>
+    <tr><td>48</td><td>Two Concealed Kongs</td><td class="pts">8</td><td class="covered">Yes</td><td>2 concealed kongs</td></tr>
+
+    <!-- 6 -->
+    <tr><td>49</td><td>All Pungs</td><td class="pts">6</td><td class="covered">Yes</td><td>4 pungs/kongs + pair</td></tr>
+    <tr><td>50</td><td>Half Flush</td><td class="pts">6</td><td class="covered">Yes</td><td>One suit + honors</td></tr>
+    <tr><td>51</td><td>Mixed Shifted Chows</td><td class="pts">6</td><td class="covered">Yes</td><td>Chow in each suit, shifted by 1</td></tr>
+    <tr><td>52</td><td>All Types</td><td class="pts">6</td><td class="covered">Partial</td><td>Set-type diversity heuristic</td></tr>
+    <tr><td>53</td><td>Melded Hand</td><td class="pts">6</td><td class="covered">Partial</td><td>Requires waitType=single + discard</td></tr>
+    <tr><td>54</td><td>Two Dragon Pungs</td><td class="pts">6</td><td class="covered">Yes</td><td>2 dragon pungs/kongs</td></tr>
+    <tr><td>55</td><td>Outside Hand</td><td class="pts">4</td><td class="covered">Yes</td><td>Terminals/honors in every set + pair</td></tr>
+
+    <!-- 4 -->
+    <tr><td>56</td><td>Fully Concealed Hand</td><td class="pts">4</td><td class="covered">Yes</td><td>No melds + self-draw</td></tr>
+    <tr><td>57</td><td>Two Melded Kongs</td><td class="pts">4</td><td class="covered">Yes</td><td>2 melded kongs</td></tr>
+    <tr><td>57B</td><td>1 Melded + 1 Concealed Kong</td><td class="pts">6</td><td class="covered">Yes</td><td>Mixed kong pair</td></tr>
+    <tr><td>58</td><td>Last Tile</td><td class="pts">4</td><td class="covered">Yes</td><td>Win on last tile of wall/game</td></tr>
+
+    <!-- 2 -->
+    <tr><td>59</td><td>Dragon Pung</td><td class="pts">2</td><td class="covered">Yes</td><td>Per dragon pung (excl. big/little 3 dragons)</td></tr>
+    <tr><td>60</td><td>Prevalent Wind</td><td class="pts">2</td><td class="covered">Yes</td><td>When punged</td></tr>
+    <tr><td>61</td><td>Seat Wind</td><td class="pts">2</td><td class="covered">Yes</td><td>When punged</td></tr>
+    <tr><td>62</td><td>Concealed Hand</td><td class="pts">2</td><td class="covered">Yes</td><td>No melds + win by discard</td></tr>
+    <tr><td>63</td><td>All Chows</td><td class="pts">2</td><td class="covered">Yes</td><td>4 chows, no honors</td></tr>
+    <tr><td>64</td><td>Tile Hog</td><td class="pts">2</td><td class="covered">Yes</td><td>4 of a suit tile, not as kong</td></tr>
+    <tr><td>65</td><td>Double Pung</td><td class="pts">2</td><td class="covered">Yes</td><td>Same-number pung in 2 suits</td></tr>
+    <tr><td>66</td><td>Two Concealed Pungs</td><td class="pts">2</td><td class="covered">Yes</td><td>2 concealed pungs</td></tr>
+    <tr><td>67</td><td>Concealed Kong</td><td class="pts">2</td><td class="covered">Yes</td><td>Per concealed kong</td></tr>
+
+    <!-- 1 -->
+    <tr><td>68</td><td>All Simples</td><td class="pts">2</td><td class="covered">Yes</td><td>No terminals or honors</td></tr>
+    <tr><td>69</td><td>Pure Double Chow</td><td class="pts">1</td><td class="covered">Yes</td><td>2 identical chows, same suit</td></tr>
+    <tr><td>70</td><td>Mixed Double Chow</td><td class="pts">1</td><td class="covered">Yes</td><td>Same chow in 2 suits</td></tr>
+    <tr><td>71</td><td>Short Straight</td><td class="pts">1</td><td class="covered">Yes</td><td>2 consecutive chows, same suit</td></tr>
+    <tr><td>72</td><td>Two Terminal Chows</td><td class="pts">1</td><td class="covered">Yes</td><td>123 &amp; 789 same suit</td></tr>
+    <tr><td>73</td><td>Pung of Terminals/Honors</td><td class="pts">1</td><td class="covered">Yes</td><td>1/9/Wind pungs (dragons via #59)</td></tr>
+    <tr><td>74</td><td>Melded Kong</td><td class="pts">1</td><td class="covered">Yes</td><td>Per melded kong</td></tr>
+    <tr><td>75</td><td>One Voided Suit</td><td class="pts">1</td><td class="covered">Yes</td><td>Exactly 2 suits</td></tr>
+    <tr><td>76</td><td>No Honors</td><td class="pts">1</td><td class="covered">Yes</td><td>Suit tiles only</td></tr>
+    <tr><td>77</td><td>Edge Wait</td><td class="pts">1</td><td class="covered">Yes</td><td>Waiting on 1 or 9 end of chow</td></tr>
+    <tr><td>78</td><td>Closed Wait</td><td class="pts">1</td><td class="covered">Yes</td><td>Waiting on middle tile of chow</td></tr>
+    <tr><td>79</td><td>Single Wait</td><td class="pts">1</td><td class="covered">Yes</td><td>Waiting to complete the pair</td></tr>
+    <tr><td>80</td><td>Self-Drawn</td><td class="pts">1</td><td class="covered">Yes</td><td>Win from the wall</td></tr>
+    <tr><td>81</td><td>Flower Tiles</td><td class="pts">1</td><td class="covered">Yes</td><td>1 pt per flower/season</td></tr>
+  </table>
+
+  <h2>Coverage summary</h2>
+  <p><span class="covered">&#9679;</span> Implemented &nbsp;
+     <span class="partial">&#9632;</span> Partial / heuristic &nbsp;
+     <span class="gap">&#9633;</span> Not modeled in UI</p>
+  <p class="note">Notable gaps: Seven Shifted Pairs (#6), Greater/Lesser Honors &amp; Knitted (#20, #34), Knitted Straight (#35),
+  Last Tile Draw/Claim (#44/#45) and Out with Replacement Tile (#46) are merged into #58 Last Tile for simplicity because this
+  single-player scorer does not track the wall. Rare MCR overlap exclusions follow a curated subset; adjudicate unusual hands manually.</p>
+</body>
+</html>
