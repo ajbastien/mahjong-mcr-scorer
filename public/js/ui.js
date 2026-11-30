@@ -1,34 +1,61 @@
 /*
  * ui.js — front-end controller for the MCR Mahjong Scorer PWA.
- * Manages: hand entry, graphical tile picker, scoring calls, results rendering.
+ *
+ * Flow:
+ *   1. Entry phase — the player picks tiles in "Melded" or "Concealed" mode.
+ *      The hand so far is shown above the tile palette; tapping a chip removes
+ *      it. Flowers are picked from the Flowers tab (they are not melded or
+ *      concealed).
+ *   2. Done — the flat lists are decomposed into sets. Invalid hands show
+ *      errors and stay in entry.
+ *   3. Result phase — the tile palette is hidden, the "How did you win?"
+ *      controls and the score are shown. "Edit tiles" returns to entry.
  */
 
-export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage }) {
+export function init({
+  scoreHand, decomposeHand, tileDef, tileKey, parseKey,
+  SUITS, HONORS, FLOWERS, tileImage,
+}) {
   const $ = (id) => document.getElementById(id);
 
   // ---------------- State ----------------
   const state = {
-    groups: [],   // {type:'chow'|'pung'|'kong', concealed:boolean, tiles:[key,...]}
-    pair: null,   // [key, key] | null
-    flowers: [],  // [key,...]
+    melded: [],      // flat tile keys
+    concealed: [],   // flat tile keys
+    flowers: [],     // flat flower keys
+    mode: 'melded',  // 'melded' | 'concealed'
+    phase: 'entry',  // 'entry' | 'result'
     meta: {
       winMethod: 'discard',
       seatWind: 'E',
       prevalentWind: 'E',
-      waitingTile: null,   // key
-      waitingGroupIndex: null, // index in state.groups, or 'pair'
+      winningTile: null,
+      waitingGroupIndex: null,
       waitingTilePos: null,
       waitType: 'auto',
     },
-    editingEntryId: null,  // {type, localId, tiles, concealed} being edited in picker
+    decomposition: null,
+    currentFan: [],
   };
 
   // ---------------- Refs ----------------
   const refs = {
-    entries: $('entries'),
     handStripTiles: $('handStripTiles'),
     handStripFlowers: $('handStripFlowers'),
     handStripEmpty: $('handStripEmpty'),
+
+    entryPanel: $('entryPanel'),
+    entryPanelTitle: $('entryPanelTitle'),
+    entryCurrent: $('entryCurrent'),
+    entryTotal: $('entryTotal'),
+    entryErrors: $('entryErrors'),
+    tileSelect: $('tileSelect'),
+    btnEntryDone: $('btnEntryDone'),
+
+    winControls: $('winControls'),
+    btnEditTiles: $('btnEditTiles'),
+    handReading: $('handReading'),
+
     resultCard: $('resultCard'),
     fanList: $('fanList'),
     badgeWinnable: $('badgeWinnable'),
@@ -36,46 +63,32 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
     valBase: $('valBase'),
     valFlowers: $('valFlowers'),
     valMin8: $('valMin8'),
-    screenHand: $('screenHand'),
-    screenPicker: $('screenPicker'),
-    pickerTitle: $('pickerTitle'),
-    pickerSub: $('pickerSub'),
+
     pickerGrid: $('pickerGrid'),
     pickerHint: $('pickerHint'),
-    btnBackToHand: $('btnBackToHand'),
-    btnPickerDone: $('btnPickerDone'),
-    btnPickerDoneFooter: $('btnPickerDoneFooter'),
-    pickerFooter: $('pickerFooter'),
-    btnAddPungConcealed: $('btnAddPungConcealed'),
-    btnAddPungMelded: $('btnAddPungMelded'),
-    btnAddKongConcealed: $('btnAddKongConcealed'),
-    btnAddKongMelded: $('btnAddKongMelded'),
-    btnAddChowConcealed: $('btnAddChowConcealed'),
-    btnAddChowMelded: $('btnAddChowMelded'),
-    btnAddPair: $('btnAddPair'),
-    btnAddFlower: $('btnAddFlower'),
+
     btnClear: $('btnClear'),
     btnPickWinningTile: $('btnPickWinningTile'),
     winMethod: $('winMethod'),
     seatWind: $('seatWind'),
     prevalentWind: $('prevalentWind'),
     waitType: $('waitType'),
-    rowSeatPrev: $('rowSeatPrev'),
-    rowWait: $('rowWait'),
-    rowWinningTile: $('rowWinningTile'),
+
     modalRules: $('modalRules'),
     backdropRules: $('backdropRules'),
     btnCloseRules: $('btnCloseRules'),
     btnCloseRulesBottom: $('btnCloseRulesBottom'),
-    navScore: $('navScore'),
-    navRules: $('navRules'),
+    btnMenu: $('btnMenu'),
+    menuPanel: $('menuPanel'),
+    menuRules: $('menuRules'),
     rulesContent: $('rulesContent'),
     toast: $('toast'),
-    // winning tile modal
+
     modalClear: $('modalClear'),
     backdropClear: $('backdropClear'),
     btnClearCancel: $('btnClearCancel'),
     btnClearConfirm: $('btnClearConfirm'),
+
     modalWinTile: $('modalWinTile'),
     backdropWinTile: $('backdropWinTile'),
     btnCloseWinTile: $('btnCloseWinTile'),
@@ -83,9 +96,12 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
     winTileHint: $('winTileHint'),
   };
 
-  // ---------------- Helpers ----------------
-  function keyLabel(key) { return tileDef(key).cn || key; }
-  function keyName(key) { return tileDef(key).name || key; }
+  const modeRadios = Array.from(document.querySelectorAll('input[name="tileMode"]'));
+
+  // ---------------- Small helpers ----------------
+  function keyLabel(key) { return (tileDef(key)?.cn) || key; }
+  function keyName(key) { return (tileDef(key)?.name) || key; }
+  function isFlowerKey(key) { return parseKey(key).suit === 'f'; }
   function suitColor(suit) {
     if (suit === 'm') return '#cbd5e1';
     if (suit === 'p') return '#fca5a5';
@@ -100,326 +116,331 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
     setTimeout(() => t.classList.remove('show'), ms);
   }
 
-  function navigate(screen) {
-    // Move focus out of any screen we're about to hide to avoid aria-hidden focus warning
-    if (screen === 'hand' && refs.screenPicker.contains(document.activeElement)) {
-      document.activeElement.blur();
+  function chipEl(key, { removable = false, onRemove = null } = {}) {
+    const chip = document.createElement(removable ? 'button' : 'span');
+    chip.className = 'tile-chip';
+    chip.dataset.key = key;
+    if (removable) {
+      chip.type = 'button';
+      chip.classList.add('tile-chip--removable');
+      chip.title = 'Tap to remove';
+      chip.addEventListener('click', onRemove);
     }
-    if (screen === 'picker' && refs.screenHand.contains(document.activeElement)) {
-      document.activeElement.blur();
+    const imgSrc = tileImage ? tileImage(key) : null;
+    if (imgSrc) {
+      chip.classList.add('tile-chip--img');
+      const img = document.createElement('img');
+      img.src = imgSrc;
+      img.alt = keyLabel(key);
+      img.className = 'tile-chip-img';
+      chip.appendChild(img);
+    } else {
+      chip.style.setProperty('--c', suitColor(parseKey(key).suit));
+      chip.textContent = keyLabel(key);
     }
-
-    refs.screenHand.setAttribute('aria-hidden', screen !== 'hand');
-    refs.screenPicker.setAttribute('aria-hidden', screen !== 'picker');
-    refs.screenHand.style.display = screen === 'hand' ? 'block' : 'none';
-    refs.screenPicker.style.display = screen === 'picker' ? 'flex' : 'none';
-    if (screen === 'picker') renderPicker();
+    return chip;
   }
 
-  // ---------------- Rendering ----------------
+  function tileCount(key) {
+    let n = 0;
+    for (const t of state.melded) if (t === key) n++;
+    for (const t of state.concealed) if (t === key) n++;
+    for (const t of state.flowers) if (t === key) n++;
+    return n;
+  }
+
+  // ---------------- Hand strip (top of app) ----------------
   function renderHandStrip() {
-    const tiles = [];
-    for (const g of state.groups) tiles.push(...g.tiles);
-    if (state.pair) tiles.push(...state.pair);
+    const hand = [...state.melded, ...state.concealed];
+    refs.handStripTiles.innerHTML = '';
+    hand.forEach((t) => refs.handStripTiles.appendChild(chipEl(t)));
 
-    refs.handStripTiles.innerHTML = tiles.map(t => {
-      const imgSrc = tileImage ? tileImage(t) : null;
-      const label = keyLabel(t);
-      if (imgSrc) {
-        return `<span class="tile-chip tile-chip--img"><img src="${imgSrc}" alt="${label}" class="tile-chip-img"></span>`;
-      }
-      return `<span class="tile-chip" style="--c:${suitColor(parseKey(t).suit)}">${label}</span>`;
-    }).join('') || '';
+    refs.handStripFlowers.innerHTML = '';
+    state.flowers.forEach((t) => refs.handStripFlowers.appendChild(chipEl(t)));
 
-    refs.handStripFlowers.innerHTML = state.flowers.map(f => {
-      const imgSrc = tileImage ? tileImage(f) : null;
-      const label = keyLabel(f);
-      if (imgSrc) {
-        return `<span class="tile-chip tile-chip--img"><img src="${imgSrc}" alt="${label}" class="tile-chip-img"></span>`;
-      }
-      return `<span class="tile-chip" style="background:#34d399;color:#064e3b">${label}</span>`;
-    }).join('') || '';
-
-    refs.handStripEmpty.style.display = (tiles.length || state.flowers.length) ? 'none' : 'block';
+    refs.handStripEmpty.style.display = (hand.length || state.flowers.length) ? 'none' : 'block';
   }
 
-  function entryBadge(type, concealed) {
-    const map = { chow: 'CHOW', pung: 'PUNG', kong: 'KONG', pair: 'PAIR', flower: 'FLOWER' };
-    let label = map[type] || type;
-    if (type !== 'pair' && type !== 'flower') label += concealed ? ' • concealed' : ' • melded';
-    return label;
-  }
-  function entryClass(type) { return `entry--${type}`; }
+  // ---------------- Entry panel (current selection) ----------------
+  function renderEntryCurrent() {
+    refs.entryCurrent.innerHTML = '';
 
-  function renderEntries() {
-    refs.entries.innerHTML = '';
-    let idx = 0;
-    for (const g of state.groups) {
-      refs.entries.appendChild(makeEntryEl(idx++, g.type, g.tiles, g.concealed));
+    const addRow = (label, list, listName, extraClass) => {
+      const row = document.createElement('div');
+      row.className = `entry-row ${extraClass || ''}`;
+
+      const lbl = document.createElement('span');
+      lbl.className = 'entry-row__label';
+      lbl.textContent = label;
+      row.appendChild(lbl);
+
+      const chips = document.createElement('div');
+      chips.className = 'entry-row__chips';
+      if (list.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'entry-row__empty';
+        empty.textContent = 'none yet';
+        chips.appendChild(empty);
+      }
+      list.forEach((key, i) => {
+        chips.appendChild(chipEl(key, {
+          removable: true,
+          onRemove: () => {
+            const removed = state[listName][i];
+            state[listName].splice(i, 1);
+            if (state.phase === 'result') {
+              setPhase('entry');
+              resetWinningTile();
+            }
+            afterTilesChanged([removed]);
+          },
+        }));
+      });
+      row.appendChild(chips);
+      refs.entryCurrent.appendChild(row);
+    };
+
+    addRow('Melded', state.melded, 'melded', 'entry-row--melded');
+    addRow('Concealed', state.concealed, 'concealed', 'entry-row--concealed');
+    addRow('Flowers', state.flowers, 'flowers', 'entry-row--flowers');
+  }
+
+  function renderEntryTotal() {
+    const sets = state.melded.length + state.concealed.length;
+    const parts = [`${sets} tile${sets === 1 ? '' : 's'}`];
+    if (state.flowers.length) parts.push(`${state.flowers.length} flower${state.flowers.length === 1 ? '' : 's'}`);
+    refs.entryTotal.textContent = parts.join(' · ');
+  }
+
+  function showEntryErrors(errors) {
+    if (!errors || errors.length === 0) {
+      refs.entryErrors.style.display = 'none';
+      refs.entryErrors.innerHTML = '';
+      return;
     }
-    if (state.pair) {
-      refs.entries.appendChild(makeEntryEl(idx++, 'pair', state.pair, true));
-    }
-    for (let i = 0; i < state.flowers.length; i++) {
-      refs.entries.appendChild(makeEntryEl(idx++, 'flower', [state.flowers[i]], true));
-    }
-    renderHandStrip();
+    refs.entryErrors.innerHTML = errors.map((e) => `<div>${e}</div>`).join('');
+    refs.entryErrors.style.display = '';
   }
 
-  function makeEntryEl(localId, type, tiles, concealed) {
-    const el = document.createElement('div');
-    el.className = `entry ${entryClass(type)}`;
-    el.dataset.localId = localId;
-
-    const badge = document.createElement('span');
-    badge.className = 'entry__badge';
-    badge.textContent = entryBadge(type, concealed);
-    el.appendChild(badge);
-
-    const tilesWrap = document.createElement('div');
-    tilesWrap.className = 'entry__tiles';
-    tiles.forEach(t => {
-      const chip = document.createElement('span');
-      chip.className = 'tile-chip';
-      const imgSrc = tileImage ? tileImage(t) : null;
-      if (imgSrc) {
-        chip.classList.add('tile-chip--img');
-        chip.innerHTML = `<img src="${imgSrc}" alt="${keyLabel(t)}" class="tile-chip-img">`;
-      } else {
-        chip.style.setProperty('--c', suitColor(parseKey(t).suit));
-        chip.textContent = keyLabel(t);
-      }
-      tilesWrap.appendChild(chip);
-    });
-    el.appendChild(tilesWrap);
-
-    const remove = document.createElement('button');
-    remove.className = 'entry__remove';
-    remove.setAttribute('aria-label', `Remove ${type}`);
-    remove.innerHTML = '&times;';
-    remove.addEventListener('click', () => {
-      if (type === 'flower') {
-        const pairOffset = state.pair ? 1 : 0;
-        state.flowers.splice(localId - state.groups.length - pairOffset, 1);
-      } else if (type === 'pair') {
-        state.pair = null;
-      } else {
-        state.groups.splice(localId, 1);
-      }
-      renderEntries();
-      computeScore();
-    });
-    el.appendChild(remove);
-
-    const edit = document.createElement('button');
-    edit.className = 'entry__remove';
-    edit.innerHTML = '&#9998;';
-    edit.setAttribute('aria-label', `Edit ${type}`);
-    edit.addEventListener('click', () => {
-      state.editingEntryId = { type, localId, tiles: [...tiles], concealed };
-      navigate('picker');
-    });
-    el.appendChild(edit);
-
-    return el;
-  }
-
-  // ---------------- Picker ----------------
-  const tabs = Array.from(document.querySelectorAll('.picker-tabs .tab'));
+  // ---------------- Tile palette ----------------
+  const tabs = Array.from(document.querySelectorAll('#tileSelect .picker-tabs .tab'));
   let activeTab = 'suits';
 
-  tabs.forEach(t => {
+  tabs.forEach((t) => {
     t.addEventListener('click', () => {
       activeTab = t.dataset.tab;
       renderPicker();
     });
   });
 
-  function renderPicker() {
-    tabs.forEach(t => {
-      t.classList.toggle('tab--active', t.dataset.tab === activeTab);
-    });
-    refs.pickerGrid.innerHTML = '';
-
-    const e = state.editingEntryId;
-    const isFlowerMulti = e && e.type === 'flower-multi';
-    refs.btnPickerDone.style.display = isFlowerMulti ? 'inline-block' : 'none';
-    refs.pickerFooter.style.display = isFlowerMulti ? 'block' : 'none';
-
-    if (e && e.type === 'chow') {
-      refs.pickerTitle.textContent = 'Pick chow start';
-      refs.pickerSub.textContent = 'Tap the lowest number tile (1-7) of the sequence';
-    } else if (e && e.type === 'pair') {
-      refs.pickerTitle.textContent = 'Pick pair tile';
-      refs.pickerSub.textContent = 'Tap the tile to make a pair';
-    } else if (e && e.type === 'flower' || e && e.type === 'flower-multi') {
-      refs.pickerTitle.textContent = 'Pick flowers';
-      refs.pickerSub.textContent = 'Tap to select/deselect, then Done';
-    } else {
-      refs.pickerTitle.textContent = 'Pick a tile';
-      refs.pickerSub.textContent = 'Tap a tile to add it';
-    }
-
-    let items;
+  function paletteItems() {
     if (activeTab === 'suits') {
-      items = SUITS.flatMap(s => [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ key: tileKey(s.id, n), suit: s.id, num: n })));
-    } else if (activeTab === 'honors') {
-      items = HONORS.map(h => ({ key: tileKey('h', null, h.id), suit: 'h', id: h.id }));
-    } else {
-      items = FLOWERS.map(f => ({ key: tileKey('f', null, f.id), suit: 'f', id: f.id }));
+      return SUITS.flatMap((s) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => tileKey(s.id, n)));
     }
-
-    if (!items || items.length === 0) {
-      refs.pickerHint.textContent = 'No tiles available for this category.';
-      return;
+    if (activeTab === 'honors') {
+      return HONORS.map((h) => tileKey('h', null, h.id));
     }
-
-    // Category-specific hint
-    if (activeTab === 'suits') {
-      if (e && e.type === 'chow') {
-        refs.pickerHint.textContent = 'Chow: pick the FIRST (lowest) tile of the sequence (1-7). Example: tap 3 to get 3-4-5.';
-      } else if (e && e.type === 'pair') {
-        refs.pickerHint.textContent = 'Tap the pair tile.';
-      } else {
-        refs.pickerHint.textContent = 'Tap a tile to fill the set.';
-      }
-    } else if (activeTab === 'honors') {
-      refs.pickerHint.textContent = 'Tap a wind or dragon tile.';
-    } else {
-      refs.pickerHint.textContent = isFlowerMulti
-        ? `Tap flowers to select/deselect (up to 8). Selected: ${state.flowers.length}. Press Done when finished.`
-        : 'Tap a flower or season.';
-    }
-
-    items.forEach(it => {
-      const b = document.createElement('button');
-      b.className = 'picker-tile';
-      b.style.cssText = 'aspect-ratio:unset; padding:4px; min-height:0;';
-      const imgSrc = tileImage ? tileImage(it.key) : null;
-      const label = keyLabel(it.key);
-      const name = keyName(it.key);
-      const isSelectedFlower = isFlowerMulti && state.flowers.includes(it.key);
-      if (isSelectedFlower) {
-        b.style.borderColor = 'var(--accent)';
-        b.style.boxShadow = '0 0 0 3px rgba(124,58,237,0.35)';
-      }
-      if (imgSrc) {
-        b.innerHTML = `<img src="${imgSrc}" alt="${name}" class="tile-img" loading="lazy">`;
-        b.title = name;
-      } else {
-        const d = parseKey(it.key);
-        b.innerHTML = `<span class="picker-tile__big" style="color:${suitColor(d.suit)}">${label}</span>
-                       <span class="picker-tile__small">${name}</span>`;
-      }
-      b.addEventListener('click', () => pickTile(it.key));
-      refs.pickerGrid.appendChild(b);
-    });
+    return FLOWERS.map((f) => tileKey('f', null, f.id));
   }
 
-  function pickTile(key) {
-    const e = state.editingEntryId;
-    if (!e) { toast('Nothing selected to edit'); return; }
+  function renderPicker() {
+    tabs.forEach((t) => t.classList.toggle('tab--active', t.dataset.tab === activeTab));
+    refs.pickerGrid.innerHTML = '';
 
-    // Copy limits: max 4 of any suit/honor tile, flowers unique
-    const allTiles = [];
-    for (const g of state.groups) allTiles.push(...g.tiles);
-    if (state.pair) allTiles.push(...state.pair);
-    allTiles.push(...state.flowers);
-
-    const same = allTiles.filter(t => t === key).length;
-    if (!parseKey(key).suit.startsWith('f') && same >= 4) {
-      toast('Already 4 copies of this tile'); return;
+    if (activeTab === 'flowers') {
+      refs.pickerHint.textContent = `Flowers are never melded or concealed. Tap to add/remove — ${state.flowers.length}/8 selected.`;
+    } else if (state.mode === 'melded') {
+      refs.pickerHint.textContent = 'Adding to MELDED tiles. Tap a tile; tap a chip above to remove it.';
+    } else {
+      refs.pickerHint.textContent = 'Adding to CONCEALED tiles. Tap a tile; tap a chip above to remove it.';
     }
-    if (parseKey(key).suit.startsWith('f') && same >= 1) { toast('Flower already used'); return; }
 
-    // Apply the picked tile based on entry type
-    if (e.type === 'flower-multi') {
-      const idx = state.flowers.indexOf(key);
-      if (idx >= 0) {
-        state.flowers.splice(idx, 1);
+    for (const key of paletteItems()) {
+      const flower = isFlowerKey(key);
+      const used = tileCount(key);
+      const max = flower ? 1 : 4;
+      const disabled = used >= max;
+
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'picker-tile';
+      b.dataset.key = key;
+      b.style.cssText = 'aspect-ratio:unset; padding:4px; min-height:0; position:relative;';
+      b.disabled = disabled;
+      if (disabled) b.classList.add('picker-tile--used');
+
+      const imgSrc = tileImage ? tileImage(key) : null;
+      if (imgSrc) {
+        b.innerHTML = `<img src="${imgSrc}" alt="${keyName(key)}" class="tile-img" loading="lazy">`;
+        b.title = keyName(key);
       } else {
+        b.innerHTML = `<span class="picker-tile__big" style="color:${suitColor(parseKey(key).suit)}">${keyLabel(key)}</span>
+                       <span class="picker-tile__small">${keyName(key)}</span>`;
+      }
+
+      if (used > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'picker-tile__count';
+        badge.textContent = used;
+        b.appendChild(badge);
+        b.classList.add('picker-tile--selected');
+      }
+
+      b.addEventListener('click', () => addTile(key));
+      refs.pickerGrid.appendChild(b);
+    }
+  }
+
+  function addTile(key) {
+    if (state.phase !== 'entry') return;
+
+    if (isFlowerKey(key)) {
+      const idx = state.flowers.indexOf(key);
+      if (idx >= 0) state.flowers.splice(idx, 1);
+      else {
         if (state.flowers.length >= 8) { toast('Maximum 8 flowers'); return; }
         state.flowers.push(key);
       }
-      renderEntries();
-      renderPicker(); // refresh to show selection state
-      computeScore();
-      return; // stay on picker
-    } else if (e.type === 'flower') {
-      const pairOffset = state.pair ? 1 : 0;
-      state.flowers[e.localId - state.groups.length - pairOffset] = key;
-    } else if (e.type === 'pair') {
-      state.pair = [key, key];
     } else {
-      const g = state.groups[e.localId];
-      if (g.type === 'pung') {
-        g.tiles = [key, key, key];
-      } else if (g.type === 'kong') {
-        g.tiles = [key, key, key, key];
-      } else if (g.type === 'chow') {
-        const d = parseKey(key);
-        if (d.suit === 'h' || d.suit === 'f' || d.num > 7) { toast('Chow needs a suit tile 1-7'); return; }
-        g.tiles = [tileKey(d.suit, d.num), tileKey(d.suit, d.num + 1), tileKey(d.suit, d.num + 2)];
+      if (tileCount(key) >= 4) { toast('Already 4 copies of this tile'); return; }
+      state[state.mode].push(key);
+    }
+    afterTilesChanged([key]);
+  }
+
+  function afterTilesChanged(changedKeys) {
+    // Adding/removing a tile must not throw the user back to the top of the
+    // palette (or the page) on a phone. Update only the affected palette tiles
+    // instead of rebuilding the whole grid, and keep scroll positions anchored.
+    const main = document.getElementById('main');
+    const scroller = document.scrollingElement || document.documentElement;
+    const mainScroll = main ? main.scrollTop : 0;
+    const pageScroll = window.scrollY || scroller.scrollTop || 0;
+    const paletteTop = refs.tileSelect.getBoundingClientRect().top;
+    const paletteScroll = refs.pickerGrid.scrollTop;
+
+    showEntryErrors([]);
+    renderEntryCurrent();
+    renderEntryTotal();
+    renderHandStrip();
+
+    if (Array.isArray(changedKeys) && changedKeys.length) {
+      changedKeys.forEach(updatePaletteTile);
+    } else {
+      renderPicker();
+    }
+
+    // Force layout so the offsets/heights below reflect the new DOM.
+    void refs.pickerGrid.offsetHeight;
+    const newPaletteTop = refs.tileSelect.getBoundingClientRect().top;
+    const delta = newPaletteTop - paletteTop;
+    refs.pickerGrid.scrollTop = paletteScroll;
+    // Only one of these is the real scroller; adjusting both would double-shift.
+    const bodyScrolls = scroller.scrollHeight > scroller.clientHeight + 1;
+    if (bodyScrolls) window.scrollTo(0, pageScroll + delta);
+    else if (main) main.scrollTop = mainScroll + delta;
+  }
+
+  function updatePaletteTile(key) {
+    const used = tileCount(key);
+    const max = isFlowerKey(key) ? 1 : 4;
+    const disabled = used >= max;
+    refs.pickerGrid.querySelectorAll(`.picker-tile[data-key="${key}"]`).forEach((b) => {
+      let badge = b.querySelector('.picker-tile__count');
+      if (used > 0) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'picker-tile__count';
+          b.appendChild(badge);
+        }
+        badge.textContent = used;
+        b.classList.add('picker-tile--selected');
+      } else {
+        if (badge) badge.remove();
+        b.classList.remove('picker-tile--selected');
       }
-    }
-
-    state.editingEntryId = null;
-    renderEntries();
-    navigate('hand');
-    computeScore();
-    toast('Tile added');
+      b.disabled = disabled;
+      b.classList.toggle('picker-tile--used', disabled);
+    });
   }
 
-  // ---------------- Actions: add entries ----------------
-  function addSet(type, concealed) {
-    if (type === 'kong' && state.groups.filter(g => g.type === 'kong').length >= 4) {
-      toast('Max 4 kongs'); return;
+  // ---------------- Phase switching ----------------
+  function setPhase(phase) {
+    state.phase = phase;
+    const result = phase === 'result';
+    refs.tileSelect.style.display = result ? 'none' : 'block';
+    refs.winControls.style.display = result ? 'block' : 'none';
+    refs.btnEntryDone.style.display = result ? 'none' : 'inline-flex';
+    refs.entryPanelTitle.textContent = result ? 'Your hand' : 'Add tiles';
+    modeRadios.forEach((r) => { r.closest('.mode-toggle').style.display = result ? 'none' : 'flex'; });
+    if (!result) {
+      refs.resultCard.style.display = 'none';
+      state.decomposition = null;
     }
-    state.groups.push({ type, concealed, tiles: [] });
-    state.editingEntryId = { type, localId: state.groups.length - 1, tiles: [], concealed };
-    activeTab = 'suits';
-    navigate('picker');
   }
 
-  refs.btnAddPungConcealed.addEventListener('click', () => addSet('pung', true));
-  refs.btnAddPungMelded.addEventListener('click', () => addSet('pung', false));
-  refs.btnAddKongConcealed.addEventListener('click', () => addSet('kong', true));
-  refs.btnAddKongMelded.addEventListener('click', () => addSet('kong', false));
-  refs.btnAddChowConcealed.addEventListener('click', () => addSet('chow', true));
-  refs.btnAddChowMelded.addEventListener('click', () => addSet('chow', false));
-  refs.btnAddPair.addEventListener('click', () => {
-    if (state.pair) { toast('Pair already set'); return; }
-    state.pair = [null, null];
-    state.editingEntryId = { type: 'pair', localId: 0, tiles: [], concealed: true };
-    activeTab = 'suits';
-    navigate('picker');
+  function resetWinningTile() {
+    state.meta.winningTile = null;
+    state.meta.waitingGroupIndex = null;
+    state.meta.waitingTilePos = null;
+    refs.btnPickWinningTile.textContent = 'Pick tile';
+    refs.btnPickWinningTile.classList.remove('tile-pill--selected');
+  }
+
+  // ---------------- Done / validate ----------------
+  function handleDone() {
+    const payload = buildPayload();
+    const result = scoreHand(payload);
+
+    if (!result.valid) {
+      showEntryErrors(result.errors || ['Hand is not a valid MCR structure.']);
+      return;
+    }
+
+    showEntryErrors([]);
+    state.decomposition = result.decomposition || null;
+    resetWinningTile();
+    setPhase('result');
+    renderResult(result);
+    refs.winControls.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  refs.btnEntryDone.addEventListener('click', handleDone);
+
+  refs.btnEditTiles.addEventListener('click', () => {
+    setPhase('entry');
+    resetWinningTile();
+    renderPicker();
   });
-  refs.btnAddFlower.addEventListener('click', () => {
-    state.editingEntryId = { type: 'flower-multi', localId: 0, tiles: [], concealed: true };
-    activeTab = 'flowers';
-    navigate('picker');
+
+  // ---------------- Mode radios ----------------
+  modeRadios.forEach((r) => {
+    r.addEventListener('change', () => {
+      if (!r.checked) return;
+      state.mode = r.value;
+      renderPicker();
+    });
   });
 
   // ---------------- Meta controls ----------------
   refs.winMethod.addEventListener('change', (e) => {
     state.meta.winMethod = e.target.value;
-    refs.rowWinningTile.style.display = e.target.value === 'discard' || e.target.value === 'robkong' ? 'flex' : 'none';
     computeScore();
   });
   refs.seatWind.addEventListener('change', (e) => { state.meta.seatWind = e.target.value || null; computeScore(); });
   refs.prevalentWind.addEventListener('change', (e) => { state.meta.prevalentWind = e.target.value || null; computeScore(); });
   refs.waitType.addEventListener('change', (e) => { state.meta.waitType = e.target.value; computeScore(); });
 
-  // Winning tile: pick from tiles already in hand, showing groups separately
+  // ---------------- Winning tile picker ----------------
   function openWinTilePicker() {
     const grid = refs.winTileGrid;
     grid.innerHTML = '';
-    grid.style.display = 'block'; // override grid layout for grouped view
+    grid.style.display = 'block';
     grid.style.padding = '10px 14px';
 
-    const hasTiles = state.groups.some(g => g.tiles.length > 0) || (state.pair && state.pair.length > 0);
-    if (!hasTiles) {
-      refs.winTileHint.textContent = 'No tiles in hand yet. Add sets first.';
+    const d = state.decomposition;
+    if (!d) {
+      refs.winTileHint.textContent = 'Press Done first so the hand can be read.';
       refs.modalWinTile.classList.add('open');
       return;
     }
@@ -427,37 +448,41 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
 
     const makeTileBtn = (key, groupIndex, tilePos) => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'picker-tile';
+      b.dataset.key = key;
       b.style.cssText = 'aspect-ratio:unset; padding:4px; min-height:0; position:relative;';
-      const isSelected = state.meta.waitingTile === key && state.meta.waitingGroupIndex === groupIndex && state.meta.waitingTilePos === tilePos;
+      const isSelected = state.meta.winningTile === key
+        && state.meta.waitingGroupIndex === groupIndex
+        && state.meta.waitingTilePos === tilePos;
       if (isSelected) b.style.borderColor = 'var(--accent)';
       const imgSrc = tileImage ? tileImage(key) : null;
       if (imgSrc) {
         b.innerHTML = `<img src="${imgSrc}" alt="${keyLabel(key)}" class="tile-img" loading="lazy">`;
       } else {
-        const d = parseKey(key);
-        b.innerHTML = `<span class="picker-tile__big" style="color:${suitColor(d.suit)}">${keyLabel(key)}</span>`;
+        const p = parseKey(key);
+        b.innerHTML = `<span class="picker-tile__big" style="color:${suitColor(p.suit)}">${keyLabel(key)}</span>`;
       }
       b.addEventListener('click', () => {
-        state.meta.waitingTile = key;
+        state.meta.winningTile = key;
         state.meta.waitingGroupIndex = groupIndex;
         state.meta.waitingTilePos = tilePos;
-        const imgSrc2 = tileImage ? tileImage(key) : null;
-        if (imgSrc2) {
-          refs.btnPickWinningTile.innerHTML = `<img src="${imgSrc2}" alt="${keyLabel(key)}" style="width:28px;height:38px;object-fit:contain;border-radius:3px;vertical-align:middle">`;
+        const img = tileImage ? tileImage(key) : null;
+        if (img) {
+          refs.btnPickWinningTile.innerHTML = `<img src="${img}" alt="${keyLabel(key)}" style="width:28px;height:38px;object-fit:contain;border-radius:3px;vertical-align:middle">`;
         } else {
           refs.btnPickWinningTile.textContent = keyLabel(key);
         }
         refs.btnPickWinningTile.classList.add('tile-pill--selected');
         closeWinTilePicker();
-        navigate('hand');
         computeScore();
         toast('Winning tile set');
       });
       return b;
     };
 
-    const addGroupSection = (label, tiles, groupIndex) => {
+    const addSection = (label, tiles, groupIndex) => {
+      if (!tiles || tiles.length === 0) return;
       const section = document.createElement('div');
       section.style.cssText = 'margin-bottom:12px;';
       const hdr = document.createElement('div');
@@ -471,12 +496,16 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
       grid.appendChild(section);
     };
 
-    state.groups.forEach((g, gi) => {
-      const label = `${g.type.toUpperCase()}${g.concealed ? ' (concealed)' : ' (melded)'} — pick winning tile`;
-      addGroupSection(label, g.tiles, gi);
-    });
-    if (state.pair && state.pair.length > 0) {
-      addGroupSection('PAIR — pick winning tile', state.pair, 'pair');
+    if (d.thirteenOrphansTiles) {
+      addSection('THIRTEEN ORPHANS — pick winning tile', d.thirteenOrphansTiles, 'thirteenOrphans');
+    } else {
+      (d.groups || []).forEach((g, gi) => {
+        const label = g.type === 'pair'
+          ? `PAIR — pick winning tile`
+          : `${g.type.toUpperCase()} ${g.tiles.join('-')} (${g.concealed ? 'concealed' : 'melded'}) — pick winning tile`;
+        addSection(label, g.tiles, gi);
+      });
+      if (d.pair) addSection('PAIR — pick winning tile', d.pair, 'pair');
     }
 
     refs.modalWinTile.classList.add('open');
@@ -484,7 +513,7 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
 
   function closeWinTilePicker() {
     refs.modalWinTile.classList.remove('open');
-    refs.winTileGrid.style.display = ''; // reset to CSS default
+    refs.winTileGrid.style.display = '';
     refs.winTileGrid.style.padding = '';
   }
 
@@ -492,71 +521,152 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
   refs.btnCloseWinTile.addEventListener('click', closeWinTilePicker);
   refs.backdropWinTile.addEventListener('click', closeWinTilePicker);
 
-  // ---------------- Compute score ----------------
-  async function computeScore() {
-    state.meta.seatWind = refs.seatWind.value || null;
-    state.meta.prevalentWind = refs.prevalentWind.value || null;
-    state.meta.waitType = refs.waitType.value;
-
-    const payload = {
-      groups: state.groups.map(g => ({ type: g.type, concealed: g.concealed, tiles: g.tiles.slice() })),
-      pair: state.pair ? state.pair.slice() : null,
+  // ---------------- Scoring ----------------
+  function buildPayload() {
+    return {
+      melded: state.melded.slice(),
+      concealed: state.concealed.slice(),
       flowers: state.flowers.slice(),
       winMethod: state.meta.winMethod,
       seatWind: state.meta.seatWind,
       prevalentWind: state.meta.prevalentWind,
-      winningTile: state.meta.waitingTile,
+      winningTile: state.meta.winningTile,
       waitType: state.meta.waitType,
     };
+  }
 
-    let result;
-    try {
-      const resp = await fetch('/api/score', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      result = await resp.json();
-    } catch (err) {
-      result = scoreHand(payload);
-    }
-
+  function computeScore() {
+    if (state.phase !== 'result') return;
+    const result = scoreHand(buildPayload());
+    if (result.valid && result.decomposition) state.decomposition = result.decomposition;
     renderResult(result);
   }
 
-  function renderResult(result) {
-    refs.resultCard.style.display = result.valid ? 'block' : 'none';
+  function renderHandReading(decomp) {
+    refs.handReading.innerHTML = '';
+    if (!decomp) {
+      refs.handReading.style.display = 'none';
+      return;
+    }
+    refs.handReading.style.display = 'block';
 
+    const addLine = (label, tiles, refFor) => {
+      if (!tiles || tiles.length === 0) return;
+      const row = document.createElement('div');
+      row.className = 'reading-row';
+      const lbl = document.createElement('span');
+      lbl.className = 'reading-row__label';
+      lbl.textContent = label;
+      row.appendChild(lbl);
+      const chips = document.createElement('div');
+      chips.className = 'reading-row__chips';
+      tiles.forEach((t, i) => {
+        const chip = chipEl(t);
+        const ref = refFor ? refFor(i) : null;
+        if (ref) chip.dataset.ref = ref;
+        chips.appendChild(chip);
+      });
+      row.appendChild(chips);
+      refs.handReading.appendChild(row);
+    };
+
+    if (decomp.thirteenOrphansTiles) {
+      addLine('Thirteen Orphans', decomp.thirteenOrphansTiles, (i) => `x${i}`);
+    } else {
+      (decomp.groups || []).forEach((g, gi) => {
+        const name = g.type === 'pair' ? 'Pair' : g.type.charAt(0).toUpperCase() + g.type.slice(1);
+        addLine(
+          `${name}${g.type === 'pair' ? '' : (g.concealed ? ' · concealed' : ' · melded')}`,
+          g.tiles,
+          (ti) => `g${gi}t${ti}`,
+        );
+      });
+      if (decomp.pair) addLine('Pair', decomp.pair, (ti) => `p${ti}`);
+    }
+    addLine('Flowers', state.flowers, (i) => `f${i}`);
+  }
+
+  function renderResult(result) {
     if (!result.valid) {
+      refs.resultCard.style.display = 'block';
       refs.badgeWinnable.textContent = 'Invalid hand';
       refs.badgeWinnable.className = 'badge badge--invalid';
       refs.badgeTotal.textContent = '—';
-      refs.fanList.innerHTML = `<div class="small muted">${result.errors.join('; ')}</div>`;
-      refs.valBase.textContent = '—'; refs.valFlowers.textContent = '—';
+      refs.badgeTotal.className = 'badge';
+      refs.fanList.innerHTML = `<div class="small muted">${(result.errors || []).join('; ')}</div>`;
+      refs.valBase.textContent = '—';
+      refs.valFlowers.textContent = '—';
       refs.valMin8.style.display = 'none';
+      refs.handReading.style.display = 'none';
+      state.currentFan = [];
       return;
     }
+
+    refs.resultCard.style.display = 'block';
+    renderHandReading(result.decomposition || state.decomposition);
+    state.currentFan = result.fan;
 
     refs.badgeWinnable.textContent = result.winnable ? '✓ Valid MCR hand (8+ pts)' : '✗ Below 8 points — cannot win';
     refs.badgeWinnable.className = result.winnable ? 'badge' : 'badge badge--invalid';
     refs.badgeTotal.textContent = `${result.grandTotal} points`;
     refs.badgeTotal.className = `badge ${result.winnable ? 'badge--total' : 'badge--invalid'}`;
 
-    const fanItems = result.fan.map(f => `
-      <div class="fan-item">
+    refs.fanList.innerHTML = result.fan.map((f) => `
+      <div class="fan-item" data-fan-no="${f.no}" role="button" tabindex="0" aria-pressed="false" title="Tap to highlight the tiles that produced this">
         <div>
           <div class="fan-item__name">${f.name} <span class="fan-item__cn">(${f.cn})</span></div>
           <div class="fan-item__detail">${f.detail} — ${f.pts} pt${f.pts !== 1 ? 's' : ''}</div>
         </div>
         <div class="fan-item__pts">${f.pts}</div>
       </div>
-    `).join('');
-    refs.fanList.innerHTML = fanItems || '<div class="small muted">No scoring elements</div>';
+    `).join('') || '<div class="small muted">No scoring elements</div>';
 
     refs.valBase.textContent = result.baseTotal;
     refs.valFlowers.textContent = result.flowerTotal;
     refs.valMin8.style.display = result.winnable ? 'none' : 'block';
   }
+
+  // ---------------- Fan -> tile highlighting ----------------
+  function clearFanHighlight() {
+    refs.fanList.querySelectorAll('.fan-item--active').forEach((el) => {
+      el.classList.remove('fan-item--active');
+      el.setAttribute('aria-pressed', 'false');
+    });
+    refs.handReading.querySelectorAll('.tile-chip--highlight, .tile-chip--dim').forEach((el) => {
+      el.classList.remove('tile-chip--highlight', 'tile-chip--dim');
+    });
+  }
+
+  function toggleFanHighlight(no) {
+    const item = refs.fanList.querySelector(`.fan-item[data-fan-no="${no}"]`);
+    const wasActive = item ? item.classList.contains('fan-item--active') : false;
+    clearFanHighlight();
+    if (!item || wasActive) return;
+
+    const fan = state.currentFan.find((f) => f.no === no);
+    const keys = new Set(fan && Array.isArray(fan.tiles) ? fan.tiles : []);
+    const refSet = fan && Array.isArray(fan.tileRefs) ? new Set(fan.tileRefs) : null;
+    item.classList.add('fan-item--active');
+    item.setAttribute('aria-pressed', 'true');
+
+    refs.handReading.querySelectorAll('.tile-chip').forEach((chip) => {
+      const hit = refSet ? refSet.has(chip.dataset.ref) : keys.has(chip.dataset.key);
+      if (hit) chip.classList.add('tile-chip--highlight');
+      else chip.classList.add('tile-chip--dim');
+    });
+  }
+
+  refs.fanList.addEventListener('click', (e) => {
+    const item = e.target.closest('.fan-item');
+    if (item) toggleFanHighlight(Number(item.dataset.fanNo));
+  });
+  refs.fanList.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const item = e.target.closest('.fan-item');
+    if (!item) return;
+    e.preventDefault();
+    toggleFanHighlight(Number(item.dataset.fanNo));
+  });
 
   // ---------------- Clear ----------------
   function openClearModal() { refs.modalClear.classList.add('open'); }
@@ -566,52 +676,72 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
   refs.btnClearCancel.addEventListener('click', closeClearModal);
   refs.backdropClear.addEventListener('click', closeClearModal);
   refs.btnClearConfirm.addEventListener('click', () => {
-    state.groups = []; state.pair = null; state.flowers = [];
-    state.meta.waitingTile = null;
-    state.meta.waitingGroupIndex = null;
-    state.meta.waitingTilePos = null;
-    refs.btnPickWinningTile.textContent = 'Pick tile';
-    refs.btnPickWinningTile.classList.remove('tile-pill--selected');
-    renderEntries();
-    refs.resultCard.style.display = 'none';
+    state.melded = [];
+    state.concealed = [];
+    state.flowers = [];
+    state.mode = 'melded';
+    modeRadios.forEach((r) => { r.checked = r.value === 'melded'; });
+    resetWinningTile();
+    refs.winMethod.value = 'discard';
+    refs.seatWind.value = 'E';
+    refs.prevalentWind.value = 'E';
+    refs.waitType.value = 'auto';
+    state.meta.winMethod = 'discard';
+    state.meta.seatWind = 'E';
+    state.meta.prevalentWind = 'E';
+    state.meta.waitType = 'auto';
+    state.decomposition = null;
+    showEntryErrors([]);
+    setPhase('entry');
+    renderEntryCurrent();
+    renderEntryTotal();
+    renderHandStrip();
+    renderPicker();
     closeClearModal();
     toast('Hand cleared');
   });
 
-  // ---------------- Back / nav ----------------
-  const donePicker = () => {
-    state.editingEntryId = null;
-    navigate('hand');
-    computeScore();
-  };
-  refs.btnPickerDone.addEventListener('click', donePicker);
-  refs.btnPickerDoneFooter.addEventListener('click', donePicker);
-  refs.btnBackToHand.addEventListener('click', donePicker);
-  refs.navScore.addEventListener('click', () => {
-    closeRules();
-    closeWinTilePicker();
-    closeClearModal();
-    if (refs.screenPicker.getAttribute('aria-hidden') === 'false') {
-      state.editingEntryId = null;
-      navigate('hand');
-    }
-    if (refs.resultCard.style.display !== 'none') {
-      refs.resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      refs.screenHand.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  // ---------------- Hamburger menu ----------------
+  function openMenu() {
+    refs.menuPanel.hidden = false;
+    refs.btnMenu.setAttribute('aria-expanded', 'true');
+  }
+  function closeMenu() {
+    refs.menuPanel.hidden = true;
+    refs.btnMenu.setAttribute('aria-expanded', 'false');
+  }
+  function toggleMenu() {
+    if (refs.menuPanel.hidden) openMenu();
+    else closeMenu();
+  }
+
+  refs.btnMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMenu();
   });
-  refs.navRules.addEventListener('click', () => openRules());
+  refs.menuRules.addEventListener('click', () => {
+    closeMenu();
+    openRules();
+  });
+  document.addEventListener('click', (e) => {
+    if (refs.menuPanel.hidden) return;
+    if (refs.menuPanel.contains(e.target) || refs.btnMenu.contains(e.target)) return;
+    closeMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !refs.menuPanel.hidden) closeMenu();
+  });
+
   refs.btnCloseRules.addEventListener('click', closeRules);
   refs.backdropRules.addEventListener('click', closeRules);
   refs.btnCloseRulesBottom.addEventListener('click', closeRules);
 
   function openRules() {
+    closeMenu();
     fetch('/rules-coverage.html')
-      .then(r => r.ok ? r.text() : null)
-      .then(html => {
-        if (html) refs.rulesContent.innerHTML = html;
-        else refs.rulesContent.innerHTML = '<p>Rules coverage page not found.</p>';
+      .then((r) => (r.ok ? r.text() : null))
+      .then((html) => {
+        refs.rulesContent.innerHTML = html || '<p>Rules coverage page not found.</p>';
       })
       .catch(() => { refs.rulesContent.innerHTML = '<p>Unable to load rules coverage.</p>'; });
     refs.modalRules.classList.add('open');
@@ -624,8 +754,9 @@ export function init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, 
   }
 
   // ---------------- Boot ----------------
-  renderEntries();
-  refs.rowWinningTile.style.display = (state.meta.winMethod === 'discard' || state.meta.winMethod === 'robkong') ? 'flex' : 'none';
-  computeScore();
-  // Seat/prevalent wind always visible (affect scoring regardless of win method)
+  setPhase('entry');
+  renderEntryCurrent();
+  renderEntryTotal();
+  renderHandStrip();
+  renderPicker();
 }

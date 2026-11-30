@@ -263,11 +263,254 @@ export function validateHand(input) {
   return { valid: errors.length === 0, errors, groups, pair, flowers, structure };
 }
 
+// ============================================================================
+// Raw-hand decomposition
+// ----------------------------------------------------------------------------
+// Accepts flat tile lists (melded / concealed / flowers) and derives the
+// chow/pung/kong groups plus pair. Used by the freeform tile entry UI and the
+// /api/score endpoint. Multiple valid readings are returned as candidates so
+// the scorer can choose the highest-scoring interpretation.
+// ============================================================================
+
+const TERMINAL_HONOR_SET = new Set([
+  'm1', 'm9', 'p1', 'p9', 's1', 's9', 'hE', 'hS', 'hW', 'hN', 'hZ', 'hF', 'hB',
+]);
+
+const VALID_TILE_KEYS = new Set([
+  ...SUITS.flatMap((s) => Array.from({ length: 9 }, (_, i) => tileKey(s.id, i + 1))),
+  ...HONORS.map((h) => tileKey('h', null, h.id)),
+  ...FLOWERS.map((f) => tileKey('f', null, f.id)),
+]);
+
+const SUIT_ORDER = { m: 0, p: 1, s: 2, h: 3, f: 4 };
+
+function compareTileKeys(a, b) {
+  const A = parseKey(a);
+  const B = parseKey(b);
+  const so = (SUIT_ORDER[A.suit] ?? 9) - (SUIT_ORDER[B.suit] ?? 9);
+  if (so) return so;
+  const no = (A.num || 0) - (B.num || 0);
+  if (no) return no;
+  return String(a).localeCompare(String(b));
+}
+
+function tileCounts(tiles) {
+  const c = {};
+  for (const t of tiles) c[t] = (c[t] || 0) + 1;
+  return c;
+}
+
+function setTypeOf(tiles) {
+  if (tiles.length === 4) return 'kong';
+  if (tiles.length === 3 && tiles[0] === tiles[1] && tiles[1] === tiles[2]) return 'pung';
+  return 'chow';
+}
+
+// Enumerate every way the remaining counts can be split into sets of 3 or 4.
+function collectSetDecompositions(counts, out, sets, limit = 120) {
+  if (out.length >= limit) return;
+
+  const remaining = Object.keys(counts).filter((k) => counts[k] > 0).sort(compareTileKeys);
+  if (remaining.length === 0) {
+    out.push(sets.map((s) => s.slice()));
+    return;
+  }
+  const key = remaining[0];
+  const n = counts[key];
+  const d = parseKey(key);
+
+  // Kong (4 identical)
+  if (n >= 4) {
+    counts[key] -= 4;
+    sets.push([key, key, key, key]);
+    collectSetDecompositions(counts, out, sets, limit);
+    sets.pop();
+    counts[key] += 4;
+  }
+  if (out.length >= limit) return;
+
+  // Pung (3 identical)
+  if (n >= 3) {
+    counts[key] -= 3;
+    sets.push([key, key, key]);
+    collectSetDecompositions(counts, out, sets, limit);
+    sets.pop();
+    counts[key] += 3;
+  }
+  if (out.length >= limit) return;
+
+  // Chow (only suits). Because `key` is the smallest remaining tile, a chow
+  // containing it must start at it (no smaller tile remains to be its start).
+  if (d.suit !== 'h' && d.suit !== 'f' && d.num >= 1 && d.num <= 7) {
+    const k2 = tileKey(d.suit, d.num + 1);
+    const k3 = tileKey(d.suit, d.num + 2);
+    if ((counts[k2] || 0) > 0 && (counts[k3] || 0) > 0) {
+      counts[key] -= 1;
+      counts[k2] -= 1;
+      counts[k3] -= 1;
+      sets.push([key, k2, k3]);
+      collectSetDecompositions(counts, out, sets, limit);
+      sets.pop();
+      counts[key] += 1;
+      counts[k2] += 1;
+      counts[k3] += 1;
+    }
+  }
+}
+
+function buildStandardCandidates(meldedCounts, concealedCounts, flowers) {
+  const candidates = [];
+
+  // Pair can come from concealed tiles; fall back to melded only if concealed
+  // has no duplicate at all.
+  const pairPool = new Map();
+  for (const [k, n] of Object.entries(concealedCounts)) {
+    if (n >= 2) pairPool.set(k, 'concealed');
+  }
+  if (pairPool.size === 0) {
+    for (const [k, n] of Object.entries(meldedCounts)) {
+      if (n >= 2) pairPool.set(k, 'melded');
+    }
+  }
+
+  for (const [pk, pool] of pairPool) {
+    const mc = { ...meldedCounts };
+    const cc = { ...concealedCounts };
+    if (pool === 'concealed') cc[pk] -= 2;
+    else mc[pk] -= 2;
+
+    const meldedDecomps = [];
+    collectSetDecompositions(mc, meldedDecomps, []);
+    if (!meldedDecomps.length) continue;
+
+    const concealedDecomps = [];
+    collectSetDecompositions(cc, concealedDecomps, []);
+    if (!concealedDecomps.length) continue;
+
+    for (const ms of meldedDecomps) {
+      for (const cs of concealedDecomps) {
+        if (ms.length + cs.length !== 4) continue;
+        const groups = [
+          ...ms.map((t) => ({ type: setTypeOf(t), concealed: false, tiles: t })),
+          ...cs.map((t) => ({ type: setTypeOf(t), concealed: true, tiles: t })),
+        ];
+        candidates.push({
+          groups,
+          pair: [pk, pk],
+          flowers: flowers.slice(),
+          structure: 'standard',
+        });
+      }
+    }
+  }
+  return candidates;
+}
+
+/**
+ * Decompose raw tile lists into candidate group/pair readings.
+ * @param {{melded?: string[], concealed?: string[], flowers?: string[]}} input
+ * @returns {{ok: boolean, errors: string[], candidates: object[], melded: string[], concealed: string[], flowers: string[]}}
+ */
+export function decomposeHand(input = {}) {
+  const meldedRaw = Array.isArray(input.melded) ? input.melded.slice() : [];
+  const concealedRaw = Array.isArray(input.concealed) ? input.concealed.slice() : [];
+  const flowersRaw = Array.isArray(input.flowers) ? input.flowers.slice() : [];
+
+  const errors = [];
+  const flowers = [];
+  const melded = [];
+  const concealed = [];
+
+  for (const t of [...flowersRaw, ...meldedRaw, ...concealedRaw]) {
+    if (isFlower(t) && !flowers.includes(t)) flowers.push(t);
+  }
+  for (const t of meldedRaw) if (!isFlower(t)) melded.push(t);
+  for (const t of concealedRaw) if (!isFlower(t)) concealed.push(t);
+
+  if (flowers.length > 8) errors.push('Too many flowers (max 8)');
+
+  const all = [...melded, ...concealed];
+  for (const t of all) {
+    if (!VALID_TILE_KEYS.has(t)) errors.push(`Unknown tile "${t}"`);
+  }
+  const counts = tileCounts(all);
+  for (const [k, n] of Object.entries(counts)) {
+    if (n > 4) errors.push(`Too many copies of ${tileDef(k).cn} (${n}; max 4)`);
+  }
+  if (errors.length) {
+    return { ok: false, errors, candidates: [], melded, concealed, flowers };
+  }
+
+  const candidates = [];
+
+  // Special hands only exist when nothing is exposed.
+  if (melded.length === 0) {
+    const cc = tileCounts(concealed);
+
+    // Thirteen Orphans: 14 tiles, 13 distinct terminals/honors + one duplicate.
+    if (concealed.length === 14 && concealed.every((t) => TERMINAL_HONOR_SET.has(t))) {
+      const distinct = Object.keys(cc);
+      const singles = distinct.filter((k) => cc[k] === 1).length;
+      const pairs = distinct.filter((k) => cc[k] >= 2).length;
+      if (distinct.length === 13 && singles === 12 && pairs === 1) {
+        candidates.push({
+          groups: [],
+          pair: null,
+          flowers: flowers.slice(),
+          thirteenOrphansTiles: concealed.slice(),
+          structure: 'thirteenOrphans',
+        });
+      }
+    }
+
+    // Seven Pairs (four identical = two pairs).
+    if (concealed.length === 14) {
+      const values = Object.values(cc);
+      const pairTotal = values.reduce((s, n) => s + Math.floor(n / 2), 0);
+      if (values.every((n) => n % 2 === 0) && pairTotal === 7) {
+        const groups = [];
+        for (const [k, n] of Object.entries(cc)) {
+          for (let i = 0; i < n / 2; i++) {
+            groups.push({ type: 'pair', concealed: true, tiles: [k, k] });
+          }
+        }
+        candidates.push({ groups, pair: null, flowers: flowers.slice(), structure: 'sevenPairs' });
+      }
+    }
+  }
+
+  candidates.push(...buildStandardCandidates(tileCounts(melded), tileCounts(concealed), flowers));
+
+  // Deduplicate equivalent readings.
+  const seen = new Set();
+  const unique = [];
+  for (const c of candidates) {
+    const sig = JSON.stringify({
+      g: c.groups.map((g) => g.tiles.join('+')).sort(),
+      p: c.pair,
+      t: c.thirteenOrphansTiles || null,
+    });
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    unique.push(c);
+  }
+
+  if (unique.length === 0) {
+    errors.push('Hand does not form a valid MCR structure (4 sets + pair, seven pairs, or thirteen orphans).');
+    return { ok: false, errors, candidates: [], melded, concealed, flowers };
+  }
+
+  return { ok: true, errors: [], candidates: unique, melded, concealed, flowers };
+}
+
 /*
  * Full scoring entry point.
  * input: {
+ *   // Either structured groups/pair...
  *   groups: [{type:'chow'|'pung'|'kong', concealed:boolean, tiles:[key,...]}],
  *   pair: [key, key] | null,
+ *   // ...or raw tile lists (decomposed automatically):
+ *   melded: [key,...], concealed: [key,...],
  *   flowers: [key, ...],
  *   winMethod: 'selfdraw'|'discard'|'robkong'|'lasttile',
  *   seatWind: 'E'|'S'|'W'|'N' | null,
@@ -277,7 +520,7 @@ export function validateHand(input) {
  *   thirteenOrphansTiles: [key,...]   // optional: 14 tiles for thirteen orphans input
  * }
  */
-export function scoreHand(input) {
+function scoreCore(input) {
   const fan = [];
   const notes = [];
 
@@ -1080,21 +1323,24 @@ export function scoreHand(input) {
   const finalFan = fan.filter(f => !drop.has(f.no));
 
   // 43 Chicken Hand: only if no other fan (excluding flowers)
-  const baseTotal = finalFan.reduce((s, f) => s + f.pts, 0);
+  let baseTotal = finalFan.reduce((s, f) => s + f.pts, 0);
   if (baseTotal === 0) {
     finalFan.push({ no: 43, name: 'Chicken Hand', cn: '和了? 没番', pts: 8,
                     detail: 'No other scoring element (excluding flowers)' });
+    baseTotal = 8;
   }
 
   const grandTotal = baseTotal + flowerCount;
   const winnable = baseTotal >= 8;
+
+  const scoredFan = attachFanTiles(finalFan, groups, pair, winningTile, seatWind, prevalentWind);
 
   return {
     valid: true,
     structure: v.structure,
     tilesCount: handTiles.length,
     flowersCount: flowerCount,
-    fan: finalFan.sort((a, b) => b.pts - a.pts),
+    fan: scoredFan.sort((a, b) => b.pts - a.pts),
     baseTotal,
     flowerTotal: flowerCount,
     grandTotal,
@@ -1102,6 +1348,278 @@ export function scoreHand(input) {
     notes,
     exclusionNote: 'Overlapping fans follow MCR non-repeat principles (curated subset). Rare overlap cases may need manual adjudication.',
   };
+}
+
+/**
+ * Attach the tiles that produced each fan, so the UI can highlight them when
+ * a scoring line is selected.
+ *   tiles    — distinct tile keys (handy for text/key fallback)
+ *   tileRefs — exact displayed instances: `g<group>t<pos>` or `p<pos>`.
+ *              `null` means "match by key" (winning-tile fans).
+ */
+function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind) {
+  const sets = groups.filter(g => g.type === 'pung' || g.type === 'kong');
+  const pungs = groups.filter(g => g.type === 'pung');
+  const kongs = groups.filter(g => g.type === 'kong');
+  const chows = groups.filter(g => g.type === 'chow');
+
+  const uniq = (arr) => [...new Set(arr)];
+  const all = uniq([...groups.flatMap(g => g.tiles), ...(pair || [])]);
+  const pairKeys = pair ? uniq(pair) : [];
+  const flat = (gs) => uniq(gs.flatMap(g => g.tiles));
+
+  const isHonor = (k) => parseKey(k).suit === 'h';
+  const isDragon = (k) => ['hZ', 'hF', 'hB'].includes(k);
+  const isWind = (k) => ['hE', 'hS', 'hW', 'hN'].includes(k);
+  const isTerminal = (k) => {
+    const p = parseKey(k);
+    return ['m', 'p', 's'].includes(p.suit) && (p.num === 1 || p.num === 9);
+  };
+  const numOfKey = (k) => parseKey(k).num;
+
+  const setsWith = (pred) => sets.filter(g => pred(g.tiles[0]));
+  const groupRefs = (gs) => gs.flatMap((g) => {
+    const gi = groups.indexOf(g);
+    return g.tiles.map((_, ti) => `g${gi}t${ti}`);
+  });
+  const pairRefs = (pred) => (pair || [])
+    .map((t, ti) => ({ t, ti }))
+    .filter(({ t }) => !pred || pred(t))
+    .map(({ ti }) => `p${ti}`);
+  const keyRefs = (keys) => {
+    const set = new Set(keys);
+    const out = [];
+    groups.forEach((g, gi) => g.tiles.forEach((t, ti) => { if (set.has(t)) out.push(`g${gi}t${ti}`); }));
+    (pair || []).forEach((t, ti) => { if (set.has(t)) out.push(`p${ti}`); });
+    return out;
+  };
+
+  // Chow selection helpers (chows are stored low-to-high; tiles[0] is the start)
+  const chowStart = (g) => numOfKey(g.tiles[0]);
+  const chowSuit = (g) => parseKey(g.tiles[0]).suit;
+  const findChow = (suit, start) => chows.find(g => chowSuit(g) === suit && chowStart(g) === start);
+
+  function pickPureStraight() {
+    for (const suit of ['m', 'p', 's']) {
+      const a = findChow(suit, 1);
+      const b = findChow(suit, 4);
+      const c = findChow(suit, 7);
+      if (a && b && c) return [a, b, c];
+    }
+    return chows;
+  }
+
+  function pickShortStraight() {
+    for (const suit of ['m', 'p', 's']) {
+      const starts = uniq(chows.filter(g => chowSuit(g) === suit).map(chowStart))
+        .sort((a, b) => a - b);
+      for (let i = 0; i < starts.length - 1; i++) {
+        if (starts[i + 1] - starts[i] === 3 && starts[i] <= 4) {
+          return [findChow(suit, starts[i]), findChow(suit, starts[i + 1])];
+        }
+      }
+    }
+    return chows.slice(0, 2);
+  }
+
+  function pickTerminalChows() {
+    for (const suit of ['m', 'p', 's']) {
+      const a = findChow(suit, 1);
+      const b = findChow(suit, 7);
+      if (a && b) return [a, b];
+    }
+    return chows.filter(g => [1, 7].includes(chowStart(g)));
+  }
+
+  function pickThreeSuitedTerminalChows() {
+    for (const s1 of ['m', 'p', 's']) {
+      for (const s2 of ['m', 'p', 's']) {
+        if (s1 === s2) continue;
+        const a = findChow(s1, 1);
+        const b = findChow(s1, 7);
+        const c = findChow(s2, 1);
+        const d = findChow(s2, 7);
+        if (a && b && c && d) return [a, b, c, d];
+      }
+    }
+    return chows.filter(g => [1, 7].includes(chowStart(g)));
+  }
+
+  function pickMixedStraight() {
+    const ones = chows.filter(g => chowStart(g) === 1);
+    const fours = chows.filter(g => chowStart(g) === 4);
+    const sevens = chows.filter(g => chowStart(g) === 7);
+    for (const a of ones) {
+      for (const b of fours) {
+        for (const c of sevens) {
+          if (new Set([chowSuit(a), chowSuit(b), chowSuit(c)]).size === 3) return [a, b, c];
+        }
+      }
+    }
+    return chows;
+  }
+
+  return fan.map((f) => {
+    let gs = null;          // selected groups
+    let pairPred = null;    // selected pair tiles
+    let keys = null;        // selected tile keys
+    let winningOnly = false;
+
+    switch (f.no) {
+      // Dragon / wind based
+      case 2:
+      case 54:
+      case 59:
+        gs = setsWith(isDragon);
+        break;
+      case 9: // Little Four Winds: wind sets + wind pair
+        gs = setsWith(isWind);
+        pairPred = isWind;
+        break;
+      case 10: // Little Three Dragons: dragon sets + dragon pair
+        gs = setsWith(isDragon);
+        pairPred = isDragon;
+        break;
+      case 60: // Prevalent Wind
+        gs = prevalentWind ? sets.filter(g => g.tiles[0] === `h${prevalentWind}`) : [];
+        break;
+      case 61: // Seat Wind
+        gs = seatWind ? sets.filter(g => g.tiles[0] === `h${seatWind}`) : [];
+        break;
+
+      // Concealed / melded set fans
+      case 12:
+      case 66:
+        gs = pungs.filter(g => g.concealed);
+        break;
+      case 48:
+      case 67:
+        gs = kongs.filter(g => g.concealed);
+        break;
+      case 74:
+        gs = kongs.filter(g => !g.concealed);
+        break;
+      case 57:
+        gs = kongs;
+        break;
+      case 49: // All Pungs
+      case 65: // Double Pung
+      case 15:
+      case 24:
+      case 42:
+        gs = sets;
+        break;
+      case 73: // Pung of Terminals or Honors
+        gs = setsWith(k => isTerminal(k) || isHonor(k));
+        break;
+      case 53: // Melded Hand
+        gs = groups.filter(g => !g.concealed);
+        break;
+
+      // Chow based
+      case 13: // Pure Terminal Chows
+      case 72: // Two Terminal Chows
+        gs = pickTerminalChows();
+        break;
+      case 14:
+      case 16:
+      case 30:
+      case 51:
+      case 69:
+      case 70:
+        gs = chows;
+        break;
+      case 28: // Pure Straight: 123 + 456 + 789 in one suit
+        gs = pickPureStraight();
+        break;
+      case 29: // Three-Suited Terminal Chows: 123+789 in two suits
+        gs = pickThreeSuitedTerminalChows();
+        break;
+      case 39: // Mixed Straight: 123 + 456 + 789 in three suits
+        gs = pickMixedStraight();
+        break;
+      case 71: // Short Straight: two consecutive chows (6 tiles)
+        gs = pickShortStraight();
+        break;
+
+      // Tile subsets
+      case 31: // All Fives
+        keys = all.filter(k => numOfKey(k) === 5);
+        break;
+      case 55: // Outside Hand
+        keys = all.filter(k => isTerminal(k) || isHonor(k));
+        break;
+      case 64: { // Tile Hog: the tile with 4 copies (count raw, not unique keys)
+        const raw = [...groups.flatMap(g => g.tiles), ...(pair || [])];
+        const counts = {};
+        raw.forEach(k => { counts[k] = (counts[k] || 0) + 1; });
+        keys = Object.keys(counts).filter(k => counts[k] === 4);
+        break;
+      }
+
+      // Win-condition fans point at the winning tile
+      case 47:
+      case 58:
+      case 77:
+      case 78:
+      case 79:
+        winningOnly = true;
+        break;
+
+      // Everything else is a property of the whole hand
+      default:
+        break;
+    }
+
+    if (gs) {
+      return {
+        ...f,
+        tiles: uniq([...flat(gs), ...(pairPred ? pairKeys.filter(pairPred) : [])]),
+        tileRefs: [...groupRefs(gs), ...(pairPred ? pairRefs(pairPred) : [])],
+      };
+    }
+    if (keys) return { ...f, tiles: uniq(keys), tileRefs: keyRefs(keys) };
+    if (winningOnly) return { ...f, tiles: winningTile ? [winningTile] : all, tileRefs: null };
+    return { ...f, tiles: all, tileRefs: [...groupRefs(groups), ...pairRefs()] };
+  });
+}
+
+/**
+ * Score a hand, accepting either structured groups/pair or raw tile lists.
+ * When raw lists are provided, every valid reading is scored and the
+ * highest-scoring interpretation is returned (with `decomposition`).
+ */
+export function scoreHand(input) {
+  const hasRaw = input && (Array.isArray(input.melded) || Array.isArray(input.concealed));
+  if (!hasRaw) return scoreCore(input);
+
+  const d = decomposeHand(input);
+  if (!d.ok) return { valid: false, errors: d.errors };
+
+  let best = null;
+  for (const cand of d.candidates) {
+    const res = scoreCore({
+      ...input,
+      groups: cand.groups,
+      pair: cand.pair,
+      flowers: cand.flowers,
+      thirteenOrphansTiles: cand.thirteenOrphansTiles || [],
+    });
+    if (!res.valid) continue;
+    res.decomposition = {
+      structure: cand.structure,
+      groups: cand.groups,
+      pair: cand.pair,
+      flowers: cand.flowers,
+      thirteenOrphansTiles: cand.thirteenOrphansTiles || null,
+    };
+    if (!best || res.grandTotal > best.grandTotal) best = res;
+  }
+
+  if (!best) return { valid: false, errors: ['Hand does not form a valid MCR structure.'] };
+
+  best.raw = { melded: d.melded, concealed: d.concealed, flowers: d.flowers };
+  return best;
 }
 
 /*

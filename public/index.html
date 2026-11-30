@@ -17,10 +17,18 @@
   <div class="app">
     <!-- Header -->
     <header class="app-header">
-      <button class="icon-btn" id="btnMenu" aria-label="Menu">&#9776;</button>
+      <button class="icon-btn" id="btnMenu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="menuPanel">&#9776;</button>
       <h1>MCR <span class="sub">Scorer</span></h1>
       <button class="icon-btn" id="btnClear" aria-label="Clear hand">&#128465;</button>
     </header>
+
+    <!-- Hamburger menu -->
+    <div class="menu-panel" id="menuPanel" hidden>
+      <button class="menu-item" id="menuRules" type="button">
+        <span class="menu-item__icon">&#128218;</span>
+        <span>Rules &amp; scoring</span>
+      </button>
+    </div>
 
     <!-- Hand summary strip -->
     <section class="hand-strip" id="handStrip">
@@ -31,25 +39,47 @@
 
     <!-- Main content area (switches screens) -->
     <main class="main" id="main">
-      <!-- Screen: Hand entry / scoring -->
+      <!-- Screen: Hand entry / scoring (freeform tile entry) -->
       <section class="screen" id="screenHand" aria-hidden="false">
-        <div class="toolbar set-toolbar">
-          <button class="btn set-btn" id="btnAddPungConcealed">+ Pung (Concealed)</button>
-          <button class="btn set-btn" id="btnAddPungMelded">+ Pung (Melded)</button>
-          <button class="btn set-btn" id="btnAddKongConcealed">+ Kong (Concealed)</button>
-          <button class="btn set-btn" id="btnAddKongMelded">+ Kong (Melded)</button>
-          <button class="btn set-btn" id="btnAddChowConcealed">+ Chow (Concealed)</button>
-          <button class="btn set-btn" id="btnAddChowMelded">+ Chow (Melded)</button>
-          <button class="btn set-btn" id="btnAddPair">+ Pair</button>
-          <button class="btn set-btn" id="btnAddFlower">+ Flower</button>
+        <div class="card entry-panel" id="entryPanel">
+          <div class="entry-panel__top">
+            <h3 id="entryPanelTitle">Add tiles</h3>
+            <div class="mode-toggle" role="radiogroup" aria-label="Tile type">
+              <label class="mode-toggle__opt">
+                <input type="radio" name="tileMode" value="melded" checked>
+                <span>Melded</span>
+              </label>
+              <label class="mode-toggle__opt">
+                <input type="radio" name="tileMode" value="concealed">
+                <span>Concealed</span>
+              </label>
+            </div>
+            <button class="btn btn--primary" id="btnEntryDone" type="button">Done</button>
+          </div>
+          <div class="entry-current" id="entryCurrent"></div>
+          <div class="entry-total small muted" id="entryTotal">0 tiles</div>
         </div>
 
-        <div class="entries" id="entries">
-          <!-- groups/pair/flowers rendered here -->
+        <div class="entry-errors" id="entryErrors" style="display:none"></div>
+
+        <div id="tileSelect">
+          <div class="picker-tabs" role="tablist">
+            <button class="tab tab--active" data-tab="suits">Suits</button>
+            <button class="tab" data-tab="honors">Honors</button>
+            <button class="tab" data-tab="flowers">Flowers</button>
+          </div>
+          <div class="picker-grid" id="pickerGrid">
+            <!-- tiles rendered by JS -->
+          </div>
+          <div class="picker-hint" id="pickerHint">Tap a tile to add it.</div>
         </div>
 
-        <div class="win-controls card">
-          <h3>How did you win?</h3>
+        <div class="win-controls card" id="winControls" style="display:none">
+          <div class="win-controls__head">
+            <h3>How did you win?</h3>
+            <button class="btn btn--ghost" id="btnEditTiles" type="button">Edit tiles</button>
+          </div>
+          <div class="hand-reading" id="handReading"></div>
           <div class="field-row">
             <label>Win method</label>
             <select id="winMethod">
@@ -84,6 +114,7 @@
           <div class="field-row" id="rowWinningTile">
             <label>Winning tile</label>
             <button class="tile-pill tile-pill--small" id="btnPickWinningTile" type="button">Pick tile</button>
+            <span class="small muted">Applies to any win method (wait fans)</span>
           </div>
         </div>
 
@@ -102,43 +133,7 @@
         </div>
       </section>
 
-      <!-- Screen: Tile picker -->
-      <section class="screen picker-screen" id="screenPicker" aria-hidden="true">
-        <header class="picker-header">
-          <button class="icon-btn" id="btnBackToHand" style="flex-shrink:0">&#8592;</button>
-          <div class="picker-header__center">
-            <h2 id="pickerTitle">Pick a tile</h2>
-            <span class="picker-sub" id="pickerSub">Tap a tile to add it</span>
-          </div>
-          <button class="btn btn--primary" id="btnPickerDone" style="display:none;padding:6px 12px;font-size:13px;flex-shrink:0">Done</button>
-        </header>
-
-        <div class="picker-tabs" role="tablist">
-          <button class="tab tab--active" data-tab="suits">Suits</button>
-          <button class="tab" data-tab="honors">Honors</button>
-          <button class="tab" data-tab="flowers">Flowers</button>
-        </div>
-
-        <div class="picker-grid" id="pickerGrid">
-          <!-- tiles rendered by JS -->
-        </div>
-
-        <div class="picker-hint" id="pickerHint">Select a category above, then tap a tile.</div>
-        <div class="picker-footer" id="pickerFooter" style="display:none">
-          <button class="btn btn--primary btn-full" id="btnPickerDoneFooter" style="padding:12px;font-size:15px">Done selecting flowers</button>
-        </div>
-      </section>
     </main>
-
-    <!-- Bottom navigation -->
-    <nav class="bottom-nav">
-      <button class="nav-item nav-item--active" id="navScore" aria-current="page">
-        <span class="nav-icon">&#128214;</span><span class="nav-label">Score</span>
-      </button>
-      <button class="nav-item" id="navRules">
-        <span class="nav-icon">&#128218;</span><span class="nav-label">Rules</span>
-      </button>
-    </nav>
 
     <!-- Rules modal -->
     <dialog class="modal" id="modalRules">
@@ -185,11 +180,11 @@
   </div>
 
   <script type="module">
-    import { scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage } from '/js/scorer.js';
+    import { scoreHand, decomposeHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage } from '/js/scorer.js';
     import * as ui from '/js/ui.js';
 
     // Bootstrap
-    ui.init({ scoreHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage });
+    ui.init({ scoreHand, decomposeHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage });
   </script>
 </body>
 </html>

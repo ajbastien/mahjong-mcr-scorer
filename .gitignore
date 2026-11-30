@@ -19,3 +19,6 @@ slice_tiles.cjs
 # Temp
 *.tmp
 *.swp
+test_scorer.js
+next.txt
+.gitignore
