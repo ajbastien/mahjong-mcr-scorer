@@ -85,6 +85,32 @@ t('Seven Pairs alt', {
   winMethod:'selfdraw',
 }, true, 24);
 
+{
+  const r = scoreHand({
+    groups:[
+      {type:'pair',concealed:true,tiles:['m1','m1']},
+      {type:'pair',concealed:true,tiles:['m2','m2']},
+      {type:'pair',concealed:true,tiles:['m3','m3']},
+      {type:'pair',concealed:true,tiles:['m4','m4']},
+      {type:'pair',concealed:true,tiles:['m5','m5']},
+      {type:'pair',concealed:true,tiles:['m6','m6']},
+    ],
+    pair:['m7','m7'],
+    winMethod:'selfdraw',
+  });
+
+  check(
+    'Seven Pairs implies Fully Concealed Hand',
+    !hasFan(r,'Fully Concealed Hand')
+  );
+
+
+  // console.log(
+  //   r.fan.map(f => `${f.name}(${f.no}):${f.pts}`).join(', ')
+  // );
+
+}
+
 // 4. All Pungs = 6
 t('All Pungs', {
   groups:[

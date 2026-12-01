@@ -1458,6 +1458,9 @@ function scoreCore(input) {
   if (nos.has(17)) { // Three Kongs -> implies All Pungs
     drop.add(49);
   }
+  if (nos.has(19)) { // Seven Pairs
+    drop.add(56); // Fully Concealed (per rulebook note)
+  }
   if (nos.has(11)) { // All Honors -> implies All Terminals and Honors
     drop.add(18);
   }
