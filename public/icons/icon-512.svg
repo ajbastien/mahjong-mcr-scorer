@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="120" fill="#7c3aed"/>
-  <rect x="128" y="128" width="256" height="256" rx="48" fill="#f3f4f6" stroke="#e5e7eb" stroke-width="6"/>
-  <text x="256" y="290" font-family="system-ui,sans-serif" font-weight="900" font-size="210" fill="#ef4444" text-anchor="middle">中</text>
-  <path d="M190 200c-40 0-40 60 0 60s40-60 0-60" fill="none" stroke="#15803d" stroke-width="14" stroke-linecap="round"/>
-</svg>
