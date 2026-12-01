@@ -7,6 +7,13 @@
  * ("fan"). See README.md / public/RULES_COVERAGE.md for the exact coverage list.
  */
 
+import {
+  getComplexHandFan,
+  getKnittedStraightRemainders,
+  getUnmeldedComplexHandCandidates,
+  isValidComplexHand,
+} from './complex_hands.js';
+
 export const SUITS = [
   { id: 'm', name: 'Characters', cn: '万', color: '#1f2937' },   // wan / characters
   { id: 'p', name: 'Dots',       cn: '筒', color: '#b91c1c' },   // pin / dots
@@ -187,13 +194,19 @@ export function validateHand(input) {
   const pair = input.pair && Array.isArray(input.pair) ? input.pair.slice() : null;
   const flowers = Array.isArray(input.flowers) ? input.flowers.slice() : [];
   const thirteenOrphansTiles = Array.isArray(input.thirteenOrphansTiles) ? input.thirteenOrphansTiles : [];
+  const complexHand = input.complexHand || null;
+  const complexTiles = complexHand && Array.isArray(complexHand.tiles) ? complexHand.tiles : [];
 
   // 1) Tile validity & copy limits (max 4 identical suit/honor tiles; flowers unique)
   const counts = handCounts(groups, pair);
+  for (const tile of complexTiles) counts[tile] = (counts[tile] || 0) + 1;
   for (const [key, n] of Object.entries(counts)) {
     if (!isFlower(key) && n > 4) {
       errors.push(`Too many copies of ${tileDef(key).cn} (${n}; max 4)`);
     }
+  }
+  for (const tile of complexTiles) {
+    if (!VALID_TILE_KEYS.has(tile)) errors.push(`Unknown tile "${tile}"`);
   }
   const flowerCounts = {};
   for (const f of flowers) {
@@ -233,17 +246,18 @@ export function validateHand(input) {
     errors.push('Pair must be two identical tiles');
   }
 
-  const handTiles = allHandTiles(groups, pair);
+  const handTiles = [...allHandTiles(groups, pair), ...complexTiles];
 
   // 4) Structure
-  let structure = null;
+  let structure = complexHand ? isValidComplexHand(complexHand, groups, pair) : null;
+  if (complexHand && !structure) errors.push('Invalid special hand structure');
   const nGroups = groups.length;
   const hasPair = !!pair;
 
   const pairGroups = groups.filter(g => g.type === 'pair');
-  if ((pairGroups.length === 7) || (pairGroups.length === 6 && hasPair)) {
+  if (!structure && ((pairGroups.length === 7) || (pairGroups.length === 6 && hasPair))) {
     structure = 'sevenPairs';
-  } else if (nGroups === 4 && hasPair) {
+  } else if (!structure && nGroups === 4 && hasPair) {
     // Standard: 4 sets + 1 pair. Kongs count as a set (4 tiles), so totals may exceed 14;
     // that's legal in MCR (kong replacement tile). Validate by structure, not strict count.
     structure = 'standard';
@@ -268,7 +282,15 @@ export function validateHand(input) {
     errors.push('Hand must be 4 sets + 1 pair, seven pairs, or thirteen orphans');
   }
 
-  return { valid: errors.length === 0, errors, groups, pair, flowers, structure };
+  return {
+    valid: errors.length === 0,
+    errors,
+    groups,
+    pair,
+    flowers,
+    structure,
+    complexHand: structure && complexHand ? { ...complexHand, tiles: complexTiles } : null,
+  };
 }
 
 // ============================================================================
@@ -366,7 +388,7 @@ function collectSetDecompositions(counts, out, sets, limit = 120) {
   }
 }
 
-function buildStandardCandidates(meldedCounts, concealedCounts, flowers) {
+function buildStandardCandidates(meldedCounts, concealedCounts, flowers, expectedGroups = 4) {
   const candidates = [];
 
   // Pair can come from concealed tiles; fall back to melded only if concealed
@@ -397,7 +419,7 @@ function buildStandardCandidates(meldedCounts, concealedCounts, flowers) {
 
     for (const ms of meldedDecomps) {
       for (const cs of concealedDecomps) {
-        if (ms.length + cs.length !== 4) continue;
+        if (ms.length + cs.length !== expectedGroups) continue;
         const groups = [
           ...ms.map((t) => ({ type: setTypeOf(t), concealed: false, tiles: t })),
           ...cs.map((t) => ({ type: setTypeOf(t), concealed: true, tiles: t })),
@@ -451,7 +473,7 @@ export function decomposeHand(input = {}) {
 
   const candidates = [];
 
-  // Special hands only exist when nothing is exposed.
+  // Special hands that use the entire concealed hand require no exposed tiles.
   if (melded.length === 0) {
     const cc = tileCounts(concealed);
 
@@ -485,9 +507,31 @@ export function decomposeHand(input = {}) {
         candidates.push({ groups, pair: null, flowers: flowers.slice(), structure: 'sevenPairs' });
       }
     }
+
+    candidates.push(...getUnmeldedComplexHandCandidates(concealed, flowers));
   }
 
   candidates.push(...buildStandardCandidates(tileCounts(melded), tileCounts(concealed), flowers));
+
+  for (const knitted of getKnittedStraightRemainders(concealed)) {
+    const remainingCandidates = buildStandardCandidates(
+      tileCounts(melded),
+      tileCounts(knitted.remainingTiles),
+      flowers,
+      1
+    );
+    for (const candidate of remainingCandidates) {
+      candidates.push({
+        ...candidate,
+        structure: 'knittedStraight',
+        complexHand: {
+          no: 35,
+          name: 'Knitted Straight',
+          tiles: knitted.knittedTiles,
+        },
+      });
+    }
+  }
 
   // Deduplicate equivalent readings.
   const seen = new Set();
@@ -497,6 +541,7 @@ export function decomposeHand(input = {}) {
       g: c.groups.map((g) => g.tiles.join('+')).sort(),
       p: c.pair,
       t: c.thirteenOrphansTiles || null,
+      x: c.complexHand ? [c.complexHand.no, c.complexHand.tiles.slice().sort()] : null,
     });
     if (seen.has(sig)) continue;
     seen.add(sig);
@@ -536,6 +581,9 @@ function scoreCore(input) {
   if (!v.valid) return { valid: false, errors: v.errors };
 
   const { groups, pair, flowers } = v;
+  const complexHand = v.complexHand;
+  const complexHandFan = getComplexHandFan(complexHand);
+  if (complexHandFan) fan.push(complexHandFan);
   const winMethod = input.winMethod || 'selfdraw';
   const seatWind = input.seatWind || null;
   const prevalentWind = input.prevalentWind || null;
@@ -543,7 +591,10 @@ function scoreCore(input) {
   const waitType = input.waitType || 'auto';
 
   const counts = handCounts(groups, pair);
-  const handTiles = allHandTiles(groups, pair);
+  for (const tile of (complexHand ? complexHand.tiles : [])) {
+    counts[tile] = (counts[tile] || 0) + 1;
+  }
+  const handTiles = [...allHandTiles(groups, pair), ...(complexHand ? complexHand.tiles : [])];
   const flowerCount = flowers.length;
 
   const nMelded = groups.filter(g => !g.concealed).length;
@@ -630,7 +681,7 @@ function scoreCore(input) {
     fan.push({ no: 5, name: 'Four Kongs', cn: '四杠', pts: 88,
                detail: 'Any four Kongs, concealed or melded' });
   }
-  // 6 Seven Shifted Pairs — not modeled in this UI (documented gap)
+  // 6, 20, 34, and 35 are recognized as complex-hand candidates.
   // 7 Thirteen Orphans: 13 distinct terminals/honors + pair of the 13th
   (() => {
     const thInput = Array.isArray(input.thirteenOrphansTiles) ? input.thirteenOrphansTiles : handTiles;
@@ -664,7 +715,7 @@ function scoreCore(input) {
     const pungWinds = winds.filter(hasPungOf);
     if (pungWinds.length === 3 && pair) {
       const missing = winds.find(w => !pungWinds.includes(w));
-      if (pair.every(t => t === `h${missing}`)) {
+      if (pair.every(t => t === missing)) {
         fan.push({ no: 9, name: 'Little Four Winds', cn: '小四喜', pts: 64,
                    detail: 'Three Wind pungs/kongs and a pair of the fourth Wind' });
       }
@@ -797,7 +848,7 @@ function scoreCore(input) {
     fan.push({ no: 19, name: 'Seven Pairs', cn: '七对子', pts: 24,
                detail: 'Seven pairs, no sets' });
   }
-  // 21 All Even Pungs (20 Greater Honors/Knitted not modeled)
+  // 21 All Even Pungs (20 Greater Honors and Knitted is scored separately)
   (() => {
     const pungNums = groups.filter(g => (g.type === 'pung' || g.type === 'kong')).map(g => numOf(g.tiles[0]));
     const allEvenPungs = pungNums.length > 0 && pungNums.every(n => n % 2 === 0);
@@ -1431,41 +1482,107 @@ function scoreCore(input) {
   const nos = new Set(fan.map(f => f.no));
   const drop = new Set();
 
+  if (nos.has(6)) {
+    [19, 22, 62, 76, 79].forEach(n => drop.add(n));
+  }
+  if (nos.has(20) || nos.has(34)) {
+    [52, 62, 79].forEach(n => drop.add(n));
+  }
   if (nos.has(1)) { // Big Four Winds
     [12, 38, 49, 60, 61, 73].forEach(n => drop.add(n)); // Big Three Winds, All Pungs, Prevalent/Seat wind, Pung of Terminals
+  }
+  if (nos.has(9)) { // Little Four Winds
+    drop.add(38); // Big Three Winds
+    drop.add(73); // Pung of Terminals or Honors
   }
   if (nos.has(2)) { // Big Three Dragons
     drop.add(59); drop.add(10);
   }
   if (nos.has(3)) { // All Green
-    drop.add(22);
+    // drop.add(22);
+  }
+  if (nos.has(4)) { // Nine Gates
+    [22, 62, 73, 76].forEach(n => drop.add(n));
   }
   if (nos.has(10)) { // Little Three Dragons
     drop.add(54);
   }
   if (nos.has(5)) { // Four Kongs
-    drop.add(79); // Single Wait (per rulebook note)
+    [48, 49, 57, 67, 74, 79].forEach(n => drop.add(n));
   }
   if (nos.has(12)) { // Four Concealed Pungs -> implies All Pungs and Three Concealed Pungs
     drop.add(33);
     drop.add(49);
+    drop.add(62);
   }
   if (nos.has(14)) { // Quadruple Chows
     drop.add(23);
     drop.add(64); // Tile Hog (per rulebook note)
     drop.add(63); // All Chows (per rulebook note)
   }
+  if (nos.has(15)) { // Four Pure Shifted Pungs
+    [24, 49].forEach(n => drop.add(n));
+  }
+  if (nos.has(16)) { // Four Shifted Chows
+    [30, 71, 72].forEach(n => drop.add(n));
+  }
+  if (nos.has(48)) { // Two Concealed Kongs
+    drop.add(67);
+  }
+  if (nos.has(32)) { // Triple Pung
+    drop.add(65); // Double Pung from the same three pungs
+  }
+  if (nos.has(53)) { // Melded Hand
+    drop.add(79); // Single Wait
+  }
+  if (nos.has(57)) { // Two Melded Kongs
+    drop.add(74);
+  }
   if (nos.has(17)) { // Three Kongs -> implies All Pungs
     drop.add(49);
+    [48, 57, 67, 74].forEach(n => drop.add(n));
+  }
+  if (nos.has(7)) { // Thirteen Orphans
+    [52, 55, 62, 79].forEach(n => drop.add(n));
   }
   if (nos.has(19)) { // Seven Pairs
     drop.add(56); // Fully Concealed (per rulebook note)
+    drop.add(62); // Concealed Hand is not scored with Seven Pairs.
+    drop.add(79); // Single Wait
+  }
+  if (nos.has(25)) { // Upper Tiles
+    [36, 76].forEach(n => drop.add(n));
+  }
+  if (nos.has(26)) { // Middle Tiles
+    [68, 76].forEach(n => drop.add(n));
+  }
+  if (nos.has(27)) { // Lower Tiles
+    [37, 76].forEach(n => drop.add(n));
+  }
+  if (nos.has(21)) { // All Even Pungs
+    [49, 68, 76].forEach(n => drop.add(n));
+  }
+  if (nos.has(40)) { // Reversible Tiles
+    drop.add(75);
+  }
+  if (nos.has(41)) { // Mixed Triple Chow
+    drop.add(70); // Mixed Double Chow from the same three chows
+  }
+  if (nos.has(56)) { // Fully Concealed Hand
+    drop.add(80); // Self-Drawn
+  }
+  if (nos.has(68)) { // All Simples
+    drop.add(76); // No Honors
+  }
+  if (nos.has(13)) { // Pure Terminal Chows
+    [22, 63, 69, 72, 76].forEach(n => drop.add(n));
   }
   if (nos.has(11)) { // All Honors -> implies All Terminals and Honors
     drop.add(18);
+    drop.add(55); // Outside Hand (per rulebook note)
   }
   if (nos.has(22)) { // Full Flush -> implies One Voided Suit, No Honors, All Simples
-    [75, 76, 68].forEach(n => drop.add(n));
+    [75, 76].forEach(n => drop.add(n));
   }
   if (nos.has(29)) { // Three-Suited Terminal Chows
     drop.add(75);
@@ -1483,7 +1600,8 @@ function scoreCore(input) {
   if (nos.has(50)) { // Melded Hand
     drop.add(75);
   }
-  if (nos.has(8)) { // All Terminals -> implies One Voided Suit? no: terminals across suits possible. implies All Simples? no. skip.
+  if (nos.has(8)) { // All Terminals
+    [18, 49, 55, 73, 76].forEach(n => drop.add(n));
   }
   if (nos.has(49)) { // All Pungs vs concealed pung fans: keep both (different principle) — nothing
   }
@@ -1511,7 +1629,7 @@ function scoreCore(input) {
   const grandTotal = baseTotal + flowerCount;
   const winnable = baseTotal >= 8;
 
-  const scoredFan = attachFanTiles(finalFan, groups, pair, winningTile, seatWind, prevalentWind);
+  const scoredFan = attachFanTiles(finalFan, groups, pair, winningTile, seatWind, prevalentWind, complexHand);
 
   return {
     valid: true,
@@ -1532,17 +1650,18 @@ function scoreCore(input) {
  * Attach the tiles that produced each fan, so the UI can highlight them when
  * a scoring line is selected.
  *   tiles    — distinct tile keys (handy for text/key fallback)
- *   tileRefs — exact displayed instances: `g<group>t<pos>` or `p<pos>`.
+ *   tileRefs — exact displayed instances: `g<group>t<pos>`, `p<pos>`, or `x<pos>`.
  *              `null` means "match by key" (winning-tile fans).
  */
-function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind) {
+function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind, complexHand) {
   const sets = groups.filter(g => g.type === 'pung' || g.type === 'kong');
   const pungs = groups.filter(g => g.type === 'pung');
   const kongs = groups.filter(g => g.type === 'kong');
   const chows = groups.filter(g => g.type === 'chow');
 
   const uniq = (arr) => [...new Set(arr)];
-  const all = uniq([...groups.flatMap(g => g.tiles), ...(pair || [])]);
+  const complexTiles = complexHand ? complexHand.tiles : [];
+  const all = uniq([...groups.flatMap(g => g.tiles), ...(pair || []), ...complexTiles]);
   const pairKeys = pair ? uniq(pair) : [];
   const flat = (gs) => uniq(gs.flatMap(g => g.tiles));
 
@@ -1564,11 +1683,13 @@ function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind)
     .map((t, ti) => ({ t, ti }))
     .filter(({ t }) => !pred || pred(t))
     .map(({ ti }) => `p${ti}`);
+  const complexRefs = () => complexTiles.map((_, index) => `x${index}`);
   const keyRefs = (keys) => {
     const set = new Set(keys);
     const out = [];
     groups.forEach((g, gi) => g.tiles.forEach((t, ti) => { if (set.has(t)) out.push(`g${gi}t${ti}`); }));
     (pair || []).forEach((t, ti) => { if (set.has(t)) out.push(`p${ti}`); });
+    complexTiles.forEach((tile, index) => { if (set.has(tile)) out.push(`x${index}`); });
     return out;
   };
 
@@ -1734,7 +1855,9 @@ function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind)
         keys = all.filter(k => isTerminal(k) || isHonor(k));
         break;
       case 64: { // Tile Hog: each suit tile with 4 copies and no kong
-        keys = tileHogKeys(groups, handCounts(groups, pair));
+        const counts = handCounts(groups, pair);
+        complexTiles.forEach(tile => { counts[tile] = (counts[tile] || 0) + 1; });
+        keys = tileHogKeys(groups, counts);
         break;
       }
 
@@ -1761,7 +1884,7 @@ function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind)
     }
     if (keys) return { ...f, tiles: uniq(keys), tileRefs: keyRefs(keys) };
     if (winningOnly) return { ...f, tiles: winningTile ? [winningTile] : all, tileRefs: null };
-    return { ...f, tiles: all, tileRefs: [...groupRefs(groups), ...pairRefs()] };
+    return { ...f, tiles: all, tileRefs: [...complexRefs(), ...groupRefs(groups), ...pairRefs()] };
   });
 }
 
@@ -1784,6 +1907,7 @@ export function scoreHand(input) {
       groups: cand.groups,
       pair: cand.pair,
       flowers: cand.flowers,
+      complexHand: cand.complexHand || null,
       thirteenOrphansTiles: cand.thirteenOrphansTiles || [],
     });
     if (!res.valid) continue;
@@ -1792,6 +1916,7 @@ export function scoreHand(input) {
       groups: cand.groups,
       pair: cand.pair,
       flowers: cand.flowers,
+      complexHand: cand.complexHand || null,
       thirteenOrphansTiles: cand.thirteenOrphansTiles || null,
     };
     if (!best || res.grandTotal > best.grandTotal) best = res;
@@ -1819,7 +1944,7 @@ function detectWaitFans(groups, pair, winningTile, waitType, winMethod, winningT
   if (winningTileGroup === 'pair') detected = 'single';
 
   // Otherwise look at the group containing the winning tile
-  if (detected === 'none') {
+  if (detected === 'none' && winningTileGroup !== 'complexHand') {
     for (const g of groups) {
       if (!g.tiles.includes(winningTile)) continue;
         if (g.type === 'chow') {

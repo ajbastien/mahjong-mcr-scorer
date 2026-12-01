@@ -499,6 +499,9 @@ export function init({
     if (d.thirteenOrphansTiles) {
       addSection('THIRTEEN ORPHANS — pick winning tile', d.thirteenOrphansTiles, 'thirteenOrphans');
     } else {
+      if (d.complexHand?.tiles?.length) {
+        addSection(`${d.complexHand.name || 'SPECIAL HAND'} — pick winning tile`, d.complexHand.tiles, 'complexHand');
+      }
       (d.groups || []).forEach((g, gi) => {
         const label = g.type === 'pair'
           ? `PAIR — pick winning tile`
@@ -575,6 +578,9 @@ export function init({
     if (decomp.thirteenOrphansTiles) {
       addLine('Thirteen Orphans', decomp.thirteenOrphansTiles, (i) => `x${i}`);
     } else {
+      if (decomp.complexHand?.tiles?.length) {
+        addLine(decomp.complexHand.name || 'Special-hand tiles', decomp.complexHand.tiles, (i) => `x${i}`);
+      }
       (decomp.groups || []).forEach((g, gi) => {
         const name = g.type === 'pair' ? 'Pair' : g.type.charAt(0).toUpperCase() + g.type.slice(1);
         addLine(

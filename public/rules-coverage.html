@@ -57,7 +57,7 @@
     <tr><td>3</td><td>All Green</td><td class="pts">88</td><td class="covered">Yes</td><td>2,3,4,6,8 Bamboo + Green Dragon only</td></tr>
     <tr><td>4</td><td>Nine Gates</td><td class="pts">88</td><td class="covered">Yes</td><td>1112345678999 + 14th same suit</td></tr>
     <tr><td>5</td><td>Four Kongs</td><td class="pts">88</td><td class="covered">Yes</td><td>Any 4 kongs</td></tr>
-    <tr><td>6</td><td>Seven Shifted Pairs</td><td class="pts">88</td><td class="gap">No</td><td>Special hand not modeled in picker UI</td></tr>
+    <tr><td>6</td><td>Seven Shifted Pairs</td><td class="pts">88</td><td class="covered">Yes</td><td>Seven consecutive pairs in one suit</td></tr>
     <tr><td>7</td><td>Thirteen Orphans</td><td class="pts">88</td><td class="covered">Yes</td><td>12 distinct terminals/honors + pair</td></tr>
 
     <!-- 64 -->
@@ -79,7 +79,7 @@
 
     <!-- 24 -->
     <tr><td>19</td><td>Seven Pairs</td><td class="pts">24</td><td class="covered">Yes</td><td>7 pairs</td></tr>
-    <tr><td>20</td><td>Greater Honors &amp; Knitted</td><td class="pts">24</td><td class="gap">No</td><td>Special knitted hand not modeled</td></tr>
+    <tr><td>20</td><td>Greater Honors &amp; Knitted</td><td class="pts">24</td><td class="covered">Yes</td><td>All seven honors plus seven distinct tiles from a knitted straight</td></tr>
     <tr><td>21</td><td>All Even Pungs</td><td class="pts">24</td><td class="covered">Yes</td><td>Pungs of 2/4/6/8 + even pair</td></tr>
     <tr><td>22</td><td>Full Flush</td><td class="pts">24</td><td class="covered">Yes</td><td>Single suit only</td></tr>
     <tr><td>23</td><td>Pure Triple Chow</td><td class="pts">24</td><td class="covered">Yes</td><td>3 identical chows, same suit</td></tr>
@@ -97,8 +97,8 @@
     <tr><td>33</td><td>Three Concealed Pungs</td><td class="pts">16</td><td class="covered">Yes</td><td>3 concealed pungs/kongs</td></tr>
 
     <!-- 12 -->
-    <tr><td>34</td><td>Lesser Honors &amp; Knitted</td><td class="pts">12</td><td class="gap">No</td><td>Special knitted hand not modeled</td></tr>
-    <tr><td>35</td><td>Knitted Straight</td><td class="pts">12</td><td class="gap">No</td><td>Special knitted hand not modeled</td></tr>
+    <tr><td>34</td><td>Lesser Honors &amp; Knitted</td><td class="pts">12</td><td class="covered">Yes</td><td>Five or six distinct honors with the remaining distinct tiles from a knitted straight</td></tr>
+    <tr><td>35</td><td>Knitted Straight</td><td class="pts">12</td><td class="covered">Yes</td><td>A knitted straight plus one set and a pair</td></tr>
     <tr><td>36</td><td>Upper Four</td><td class="pts">12</td><td class="covered">Yes</td><td>Suit tiles all 6-9</td></tr>
     <tr><td>37</td><td>Lower Four</td><td class="pts">12</td><td class="covered">Yes</td><td>Suit tiles all 1-4</td></tr>
     <tr><td>38</td><td>Big Three Winds</td><td class="pts">12</td><td class="covered">Yes</td><td>Pungs of 3 winds</td></tr>
@@ -109,8 +109,8 @@
     <tr><td>41</td><td>Mixed Triple Chow</td><td class="pts">8</td><td class="covered">Yes</td><td>Same chow in all 3 suits</td></tr>
     <tr><td>42</td><td>Mixed Shifted Pungs</td><td class="pts">8</td><td class="covered">Partial</td><td>Consecutive-number pungs across suits</td></tr>
     <tr><td>43</td><td>Chicken Hand</td><td class="pts">8</td><td class="covered">Yes</td><td>Auto-awarded when base = 0</td></tr>
-    <tr><td>44</td><td>Last Tile Draw</td><td class="pts">8</td><td class="gap">No</td><td>Merged into #58 Last Tile (4 pts)</td></tr>
-    <tr><td>45</td><td>Last Tile Claim</td><td class="pts">8</td><td class="gap">No</td><td>Merged into #58 Last Tile (4 pts)</td></tr>
+    <tr><td>44</td><td>Last Tile Draw</td><td class="pts">8</td><td class="covered">#58</td><td>Merged into #58 Last Tile (4 pts)</td></tr>
+    <tr><td>45</td><td>Last Tile Claim</td><td class="pts">8</td><td class="covered">#58</td><td>Merged into #58 Last Tile (4 pts)</td></tr>
     <tr><td>46</td><td>Out with Replacement Tile</td><td class="pts">8</td><td class="gap">No</td><td>Context not tracked</td></tr>
     <tr><td>47</td><td>Robbing the Kong</td><td class="pts">8</td><td class="covered">Yes</td><td>Win method selection</td></tr>
     <tr><td>48</td><td>Two Concealed Kongs</td><td class="pts">8</td><td class="covered">Yes</td><td>2 concealed kongs</td></tr>
@@ -120,7 +120,7 @@
     <tr><td>50</td><td>Half Flush</td><td class="pts">6</td><td class="covered">Yes</td><td>One suit + honors</td></tr>
     <tr><td>51</td><td>Mixed Shifted Chows</td><td class="pts">6</td><td class="covered">Yes</td><td>Chow in each suit, shifted by 1</td></tr>
     <tr><td>52</td><td>All Types</td><td class="pts">6</td><td class="covered">Partial</td><td>Set-type diversity heuristic</td></tr>
-    <tr><td>53</td><td>Melded Hand</td><td class="pts">6</td><td class="covered">Partial</td><td>Requires waitType=single + discard</td></tr>
+    <tr><td>53</td><td>Melded Hand</td><td class="pts">6</td><td class="covered">Yes</td><td>Requires waitType=single + discard</td></tr>
     <tr><td>54</td><td>Two Dragon Pungs</td><td class="pts">6</td><td class="covered">Yes</td><td>2 dragon pungs/kongs</td></tr>
     <tr><td>55</td><td>Outside Hand</td><td class="pts">4</td><td class="covered">Yes</td><td>Terminals/honors in every set + pair</td></tr>
 
@@ -162,8 +162,7 @@
   <p><span class="covered">&#9679;</span> Implemented &nbsp;
      <span class="partial">&#9632;</span> Partial / heuristic &nbsp;
      <span class="gap">&#9633;</span> Not modeled in UI</p>
-  <p class="note">Notable gaps: Seven Shifted Pairs (#6), Greater/Lesser Honors &amp; Knitted (#20, #34), Knitted Straight (#35),
-  Last Tile Draw/Claim (#44/#45) and Out with Replacement Tile (#46) are merged into #58 Last Tile for simplicity because this
+  <p class="note">Notable gaps: Last Tile Draw/Claim (#44/#45) and Out with Replacement Tile (#46) are merged into #58 Last Tile for simplicity because this
   single-player scorer does not track the wall. Rare MCR overlap exclusions follow a curated subset; adjudicate unusual hands manually.</p>
 </body>
 </html>

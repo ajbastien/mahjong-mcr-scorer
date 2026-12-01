@@ -1,5 +1,5 @@
 // Service Worker for offline PWA support (network-first, cache fallback)
-const CACHE = 'mcr-scorer-v36';
+const CACHE = 'mcr-scorer-v37';
 const ASSETS = [
   '/',
   '/index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   '/css/app.css',
   '/js/ui.js',
   '/js/scorer.js',
+  '/js/complex_hands.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
