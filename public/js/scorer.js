@@ -552,6 +552,7 @@ function scoreCore(input) {
   const honorTiles = handTiles.filter(isHonor);
   const suitsPresent = [...new Set(suitTiles.map(suitOf))];
   const nSuits = suitsPresent.length;
+  const winningTileGroup = input.winningTileGroup;
 
   // ---- Pung / Kong structure summaries ----
   const pungSignatures = groups
@@ -689,8 +690,17 @@ function scoreCore(input) {
       if (st.length !== 14) continue;
       const c = {};
       for (const t of st) c[numOf(t)] = (c[numOf(t)] || 0) + 1;
-      if (c[1] === 2 && c[2] === 2 && c[3] === 2 && c[7] === 2 && c[8] === 2 && c[9] === 2 &&
-          c[5] === 2 && c[4] === 0 && c[6] === 0) {
+      if (
+        (c[1] || 0) === 2 &&
+        (c[2] || 0) === 2 &&
+        (c[3] || 0) === 2 &&
+        (c[5] || 0) === 2 &&
+        (c[7] || 0) === 2 &&
+        (c[8] || 0) === 2 &&
+        (c[9] || 0) === 2 &&
+        (c[4] || 0) === 0 &&
+        (c[6] || 0) === 0
+      ) {
         fan.push({ no: 13, name: 'Pure Terminal Chows', cn: '清幺九? 纯终幺', pts: 64,
                    detail: 'Two each of 1-2-3 and 7-8-9 chows in one suit, plus a pair of 5s' });
         break;
@@ -858,21 +868,56 @@ function scoreCore(input) {
   })();
   // 29 Three-Suited Terminal Chows
   (() => {
-    const has123 = s => chowSignatures.includes(`${s}1`);
-    const has789 = s => chowSignatures.includes(`${s}7`);
-    const suits123 = ['m', 'p', 's'].filter(has123);
-    const suits789 = ['m', 'p', 's'].filter(has789);
-    for (const a of suits123) {
-      for (const b of suits789) {
-        if (a === b) continue;
-        const c = ['m', 'p', 's'].find(x => x !== a && x !== b);
-        if (c && pair && pair.every(t => t === `${c}5`)) {
-          fan.push({ no: 29, name: 'Three-Suited Terminal Chows', cn: '三色三步高? 三色双龙会', pts: 16,
-                     detail: '1-2-3 & 7-8-9 in two suits, pair of 5s in the third' });
-          return;
-        }
+
+    for (const pairSuit of ['m','p','s']) {
+
+      if (
+        !pair ||
+        !pair.every(t => t === `${pairSuit}5`)
+      ) {
+        continue;
+      }
+
+      const otherSuits =
+        ['m','p','s'].filter(
+          s => s !== pairSuit
+        );
+
+      const s1 = otherSuits[0];
+      const s2 = otherSuits[1];
+
+      const has123s1 =
+        chowSignatures.includes(`${s1}1`);
+
+      const has789s1 =
+        chowSignatures.includes(`${s1}7`);
+
+      const has123s2 =
+        chowSignatures.includes(`${s2}1`);
+
+      const has789s2 =
+        chowSignatures.includes(`${s2}7`);
+
+      if (
+        has123s1 &&
+        has789s1 &&
+        has123s2 &&
+        has789s2
+      ) {
+
+        fan.push({
+          no: 29,
+          name: 'Three-Suited Terminal Chows',
+          cn: '三色双龙会',
+          pts: 16,
+          detail:
+            '123 and 789 in two suits, pair of 5s in the third'
+        });
+
+        return;
       }
     }
+
   })();
   // 30 Pure Shifted Chows
   (() => {
@@ -903,17 +948,43 @@ function scoreCore(input) {
   })();
   // 32 Triple Pung
   (() => {
+
     const byNum = {};
+
     for (const g of groups) {
-      if (g.type === 'pung' || g.type === 'kong') {
-        const n = numOf(g.tiles[0]);
-        byNum[n] = (byNum[n] || 0) + 1;
-      }
+
+      if (
+        g.type !== 'pung' &&
+        g.type !== 'kong'
+      ) continue;
+
+      if (isHonor(g.tiles[0]))
+        continue;
+
+      const n = numOf(g.tiles[0]);
+
+      byNum[n] = byNum[n] || new Set();
+
+      byNum[n].add(
+        suitOf(g.tiles[0])
+      );
     }
-    if (Object.values(byNum).some(n => n >= 3)) {
-      fan.push({ no: 32, name: 'Triple Pung', cn: '三暗刻? 三色三同刻', pts: 16,
-                 detail: 'Pungs/Kongs of the same number in all three suits' });
+
+    if (
+      Object.values(byNum)
+        .some(suits => suits.size === 3)
+    ) {
+
+      fan.push({
+        no: 32,
+        name: 'Triple Pung',
+        cn: '三色三同刻',
+        pts: 16,
+        detail:
+          'Same-number pungs in all three suits'
+      });
     }
+
   })();
   // 33 Three Concealed Pungs
   if (nConcealedPungs >= 3) {
@@ -979,26 +1050,51 @@ function scoreCore(input) {
       starts[n] = starts[n] || [];
       starts[n].push(sig[0]);
     }
-    if (Object.values(starts).some(suits => suits.length >= 3)) {
+    if (
+      Object.values(starts).some(suits => new Set(suits).size === 3)) {
       fan.push({ no: 41, name: 'Mixed Triple Chow', cn: '三色三同顺', pts: 8,
                  detail: 'Same chow sequence in all three suits' });
     }
   })();
-  // 42 Mixed Shifted Pungs
+  // 42 Mixed Shifted Pungs (three suited shifted pungs)
   (() => {
-    const byNum = {};
-    for (const g of groups) {
-      if (g.type === 'pung' || g.type === 'kong') {
-        const n = numOf(g.tiles[0]);
-        byNum[n] = ((byNum[n] && Array.isArray(byNum[n])) ? byNum[n] : []).concat(suitOf(g.tiles[0]));
-      }
-    }
-    for (const n of Object.keys(byNum)) {
-      const suits = byNum[n];
-      if (suits.includes('m') && suits.includes('p') && suits.includes('s')) {
-        fan.push({ no: 42, name: 'Mixed Shifted Pungs', cn: '三色三步高? 步高', pts: 8,
-                   detail: 'Pungs/Kongs of consecutive numbers in each suit' });
-        return;
+    const pungs = groups.filter(
+      g => g.type === 'pung' || g.type === 'kong'
+    );
+
+    const entries = pungs
+      .filter(g => !isHonor(g.tiles[0]))
+      .map(g => ({
+        suit: suitOf(g.tiles[0]),
+        num: numOf(g.tiles[0]),
+      }));
+
+    for (const a of entries) {
+      for (const b of entries) {
+        for (const c of entries) {
+
+          const suits = new Set([a.suit, b.suit, c.suit]);
+
+          if (suits.size !== 3)
+            continue;
+
+          const nums = [a.num, b.num, c.num].sort((x,y)=>x-y);
+
+          if (
+            nums[1] === nums[0] + 1 &&
+            nums[2] === nums[0] + 2
+          ) {
+            fan.push({
+              no: 42,
+              name: 'Mixed Shifted Pungs',
+              cn: '三色三节高',
+              pts: 8,
+              detail:
+                'Three pungs in different suits with consecutive numbers'
+            });
+            return;
+          }
+        }
       }
     }
   })();
@@ -1068,8 +1164,15 @@ function scoreCore(input) {
                  detail: 'Each of the five sets is of a different tile type' });
     }
   })();
+
+  // ---- Wait-based fans (need the winning tile) ----
+  const waitFans = detectWaitFans(groups, pair, winningTile, waitType, winMethod, winningTileGroup);
+  fan.push(...waitFans);
+  const waitFanNos = new Set(waitFans.map(f => f.no));
+
+
   // 53 Melded Hand (needs all sets exposed + win on discard single wait — flag-based)
-  if (winMethod === 'discard' && nMelded === groups.length && groups.length === 4 && input.waitType === 'single') {
+  if (winMethod === 'discard' && nMelded === groups.length && groups.length === 4 && (waitFanNos.has(79) || input.waitType === 'single')) {
     fan.push({ no: 53, name: 'Melded Hand', cn: '门前清? 碰碰和? 局? 全带? ', pts: 6,
                detail: 'Every set completed from discards; win by discard on a single wait' });
   }
@@ -1078,15 +1181,38 @@ function scoreCore(input) {
     fan.push({ no: 54, name: 'Two Dragon Pungs', cn: '两双龙', pts: 6,
                detail: 'Two Pungs/Kongs of Dragon tiles' });
   }
-  // 55 Outside Hand: terminals/honors in every set including pair
+  // 55 Outside Hand
   (() => {
-    const setOK = g => g.tiles.every(t => isTerminal(t) || isHonor(t));
-    if (groups.every(setOK) && pair && pair.every(t => isTerminal(t) || isHonor(t))) {
-      fan.push({ no: 55, name: 'Outside Hand', cn: '幺九刻? 幺九头', pts: 4,
-                 detail: 'Terminals and Honors in every set, including the pair' });
-    }
-  })();
 
+    const setOK = (g) => {
+
+      if (g.type === 'chow') {
+        return g.tiles.some(
+          t => isTerminal(t) || isHonor(t)
+        );
+      }
+
+      return isTerminal(g.tiles[0]) ||
+            isHonor(g.tiles[0]);
+    };
+
+    const pairOK =
+      pair &&
+      pair.some(t => isTerminal(t) || isHonor(t));
+
+    if (groups.every(setOK) && pairOK) {
+
+      fan.push({
+        no: 55,
+        name: 'Outside Hand',
+        cn: '全带幺',
+        pts: 4,
+        detail:
+          'Every set and the pair contains a terminal or honor'
+      });
+    }
+
+  })();
   // =========================================================================
   // 4-POINT FANS
   // =========================================================================
@@ -1182,17 +1308,18 @@ function scoreCore(input) {
   }
   // 67 Concealed Kong
   if (nConcealedKongs > 0) {
-    fan.push({ no: 67, name: 'Concealed Kong', cn: '暗杠', pts: 2,
-               detail: 'Each concealed Kong' });
+    fan.push({ no: 67, name: 'Concealed Kong', cn: '暗杠',
+      pts: 2 * nConcealedKongs,
+      detail: `${nConcealedKongs} concealed kong(s)`
+    });
   }
-
   // =========================================================================
   // 1-POINT FANS
   // =========================================================================
 
   // 68 All Simples: no terminals or honors
   if (handTiles.length > 0 && handTiles.every(t => !isTerminal(t) && !isHonor(t))) {
-    fan.push({ no: 68, name: 'All Simples', cn: '断幺', pts: 2,
+    fan.push({ no: 68, name: 'All Simples', cn: '断幺', pts: 1,
                detail: 'No terminal (1 or 9) or Honor tiles' });
   }
   // 69 Pure Double Chow
@@ -1213,9 +1340,24 @@ function scoreCore(input) {
       const n = Number(sig.slice(1));
       byNumSuits[n] = (byNumSuits[n] || []).concat(sig[0]);
     }
-    if (Object.values(byNumSuits).some(suits => [...new Set(suits)].length >= 2)) {
-      fan.push({ no: 70, name: 'Mixed Double Chow', cn: '双碰同顺? 混双顺', pts: 1,
-                 detail: 'Same chow in two different suits' });
+    let count = 0;
+
+    for (const suits of Object.values(byNumSuits)) {
+      const uniqueSuits = new Set(suits);
+
+      if (uniqueSuits.size >= 2) {
+        count++;
+      }
+    }
+
+    if (count > 0) {
+      fan.push({
+        no: 70,
+        name: 'Mixed Double Chow',
+        cn: '双碰同顺? 混双顺',
+        pts: count,
+        detail: `${count} mixed double chow(s)`
+      });
     }
   })();
   // 71 Short Straight
@@ -1247,14 +1389,16 @@ function scoreCore(input) {
     const windOrTerminalPungs = winds.filter(hasPungOf).length;
     const terminalNumPungs = groups.filter(g => (g.type === 'pung' || g.type === 'kong') && !isHonor(g.tiles[0]) && (numOf(g.tiles[0]) === 1 || numOf(g.tiles[0]) === 9)).length;
     if (windOrTerminalPungs + terminalNumPungs > 0 && nDragonPungs === 0) {
-      fan.push({ no: 73, name: 'Pung of Terminals or Honors', cn: '幺九刻', pts: 1,
+      fan.push({ no: 73, name: 'Pung of Terminals or Honors', cn: '幺九刻', pts: windOrTerminalPungs + terminalNumPungs,
                  detail: `Pung/Kong of 1, 9, or Winds (${windOrTerminalPungs + terminalNumPungs})` });
     }
   }
   // 74 Melded Kong
   if (nMeldedKongs > 0) {
-    fan.push({ no: 74, name: 'Melded Kong', cn: '明杠', pts: 1,
-               detail: 'Each melded Kong' });
+    fan.push({ no: 74, name: 'Melded Kong', cn: '明杠',
+      pts: nMeldedKongs,
+      detail: `${nMeldedKongs} melded kong(s)`
+    });
   }
   // 75 One Voided Suit: exactly two suits
   if (nSuits === 2) {
@@ -1266,10 +1410,6 @@ function scoreCore(input) {
     fan.push({ no: 76, name: 'No Honors', cn: '无字', pts: 1,
                detail: 'Suit tiles only' });
   }
-
-  // ---- Wait-based fans (need the winning tile) ----
-  const waitFans = detectWaitFans(groups, pair, winningTile, waitType, winMethod);
-  fan.push(...waitFans);
 
   // 80 Self-Drawn (not combinable with Last Tile Draw per rulebook)
   const lastTileDraw = fan.some(f => f.no === 44);
@@ -1290,14 +1430,23 @@ function scoreCore(input) {
   if (nos.has(2)) { // Big Three Dragons
     drop.add(59); drop.add(10);
   }
+  if (nos.has(3)) { // All Green
+    drop.add(22);
+  }
   if (nos.has(10)) { // Little Three Dragons
     drop.add(54);
   }
   if (nos.has(5)) { // Four Kongs
     drop.add(79); // Single Wait (per rulebook note)
   }
-  if (nos.has(12)) { // Four Concealed Pungs -> implies All Pungs
+  if (nos.has(12)) { // Four Concealed Pungs -> implies All Pungs and Three Concealed Pungs
+    drop.add(33);
     drop.add(49);
+  }
+  if (nos.has(14)) { // Quadruple Chows
+    drop.add(23);
+    drop.add(64); // Tile Hog (per rulebook note)
+    drop.add(63); // All Chows (per rulebook note)
   }
   if (nos.has(17)) { // Three Kongs -> implies All Pungs
     drop.add(49);
@@ -1308,7 +1457,20 @@ function scoreCore(input) {
   if (nos.has(22)) { // Full Flush -> implies One Voided Suit, No Honors, All Simples
     [75, 76, 68].forEach(n => drop.add(n));
   }
+  if (nos.has(29)) { // Three-Suited Terminal Chows
+    drop.add(75);
+    drop.add(72); // Two Terminal Chows
+    drop.add(70); // Mixed Double Chow (per rulebook note)
+    drop.add(63); // All Chows (per rulebook note)
+  }
+  if (nos.has(31)) { // Melded Hand
+    drop.add(76); // No Honors
+    drop.add(68); // All Simples
+  }
   if (nos.has(50)) { // Half Flush -> implies One Voided Suit
+    drop.add(75);
+  }
+  if (nos.has(50)) { // Melded Hand
     drop.add(75);
   }
   if (nos.has(8)) { // All Terminals -> implies One Voided Suit? no: terminals across suits possible. implies All Simples? no. skip.
@@ -1320,6 +1482,12 @@ function scoreCore(input) {
   }
   if (nos.has(80) && nos.has(44)) drop.add(80); // self-drawn not with last tile draw
 
+  if (nos.has(28)) { // Pure Straight
+    if (! nos.has(69)) { // No Pure Double Chow
+      drop.add(71); // Short Straight
+    }
+    drop.add(72); // Two Terminal Chows
+  }
   const finalFan = fan.filter(f => !drop.has(f.no));
 
   // 43 Chicken Hand: only if no other fan (excluding flowers)
@@ -1626,7 +1794,7 @@ export function scoreHand(input) {
  * Detect wait-based fans (#77 Edge Wait, #78 Closed Wait, #79 Single Wait).
  * winningTile: the tile that completed the hand. We look at which group it belongs to.
  */
-function detectWaitFans(groups, pair, winningTile, waitType, winMethod) {
+function detectWaitFans(groups, pair, winningTile, waitType, winMethod, winningTileGroup) {
   const out = [];
   if (!winningTile) return out;
 
@@ -1634,19 +1802,45 @@ function detectWaitFans(groups, pair, winningTile, waitType, winMethod) {
   const p = parseKey(winningTile);
 
   // Single wait: winning tile completes the pair
-  if (pair && pair.every(t => t === winningTile)) detected = 'single';
+  //if (pair && pair.every(t => t === winningTile)) detected = 'single';
+  if (winningTileGroup === 'pair') detected = 'single';
 
   // Otherwise look at the group containing the winning tile
   if (detected === 'none') {
     for (const g of groups) {
       if (!g.tiles.includes(winningTile)) continue;
-      if (g.type === 'chow') {
-        const nums = g.tiles.map(numOf).sort((a, b) => a - b);
-        const pos = nums.indexOf(numOf(winningTile));
-        // edge wait: waiting on the low or high end of a 3-tail sequence
-        if (pos === 0 || pos === 2) detected = 'edge';
-        else detected = 'closed';
-      }
+        if (g.type === 'chow') {
+
+          const nums = g.tiles
+            .map(numOf)
+            .sort((a, b) => a - b);
+
+          const winNum = numOf(winningTile);
+
+          // Edge wait:
+          // winning on 3 to complete 123
+          // winning on 7 to complete 789
+
+          if (
+              nums[0] === 1 &&
+              nums[1] === 2 &&
+              nums[2] === 3 &&
+              winNum === 3
+            ) {
+            detected = 'edge';
+          }
+          else if (
+              nums[0] === 7 &&
+              nums[1] === 8 &&
+              nums[2] === 9 &&
+              winNum === 7
+            ) {
+            detected = 'edge';
+          }
+          else if (winNum === nums[1]) {
+            detected = 'closed';
+          }
+        }
       // pung/kong waits don't score wait fans in MCR
       break;
     }

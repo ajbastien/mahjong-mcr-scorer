@@ -531,6 +531,8 @@ export function init({
       seatWind: state.meta.seatWind,
       prevalentWind: state.meta.prevalentWind,
       winningTile: state.meta.winningTile,
+      winningTileGroup: state.meta.waitingGroupIndex,
+      winningTilePos: state.meta.waitingTilePos,
       waitType: state.meta.waitType,
     };
   }
