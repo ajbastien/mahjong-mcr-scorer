@@ -158,6 +158,14 @@ function handCounts(groups, pair) {
   return c;
 }
 
+function tileHogKeys(groups, counts) {
+  return Object.keys(counts).filter(key =>
+    isSuitTile(key) &&
+    counts[key] === 4 &&
+    !groups.some(g => g.type === 'kong' && g.tiles.every(t => t === key))
+  );
+}
+
 function allHandTiles(groups, pair) {
   const out = [];
   for (const g of groups) out.push(...g.tiles);
@@ -1271,34 +1279,25 @@ function scoreCore(input) {
                detail: 'Four chows, no honors' });
   }
   // 64 Tile Hog: four copies of one suit tile not used as a kong
-  (() => {
-    for (const [key, n] of Object.entries(counts)) {
-      if (isSuitTile(key) && n === 4) {
-        const usedAsKong = groups.some(g => g.type === 'kong' && g.tiles.every(t => t === key));
-        if (!usedAsKong) {
-          fan.push({ no: 64, name: 'Tile Hog', cn: '四归一? 独杠? ', pts: 2,
-                     detail: `All four ${tileDef(key).cn} used without declaring a Kong` });
-          break;
-        }
-      }
-    }
-  })();
+  const tileHogs = tileHogKeys(groups, counts);
+  if (tileHogs.length > 0) {
+    fan.push({ no: 64, name: 'Tile Hog', cn: '四归一? 独杠? ', pts: 2 * tileHogs.length,
+               detail: `${tileHogs.length} Tile Hog${tileHogs.length === 1 ? '' : 's'}: ${tileHogs.map(key => tileDef(key).cn).join(', ')} (2 points each)` });
+  }
   // 65 Double Pung
   (() => {
     const byNum = {};
     for (const g of groups) {
-      if (g.type === 'pung' || g.type === 'kong') {
-        const n = numOf(g.tiles[0]);
-        byNum[n] = ((byNum[n] && Array.isArray(byNum[n])) ? byNum[n] : []).concat(suitOf(g.tiles[0]));
-      }
+      if ((g.type !== 'pung' && g.type !== 'kong') || isHonor(g.tiles[0])) continue;
+      const n = numOf(g.tiles[0]);
+      byNum[n] = ((byNum[n] && Array.isArray(byNum[n])) ? byNum[n] : []).concat(suitOf(g.tiles[0]));
     }
-    for (const n of Object.keys(byNum)) {
-      const suits = [...new Set(byNum[n])];
-      if (suits.length >= 2) {
-        fan.push({ no: 65, name: 'Double Pung', cn: '双同刻', pts: 2,
-                   detail: `Pungs/Kongs of the number ${n} in two suits` });
-        break;
-      }
+    const doublePungNumbers = Object.keys(byNum).filter(n =>
+      new Set(byNum[n]).size >= 2
+    );
+    if (doublePungNumbers.length > 0) {
+      fan.push({ no: 65, name: 'Double Pung', cn: '双同刻', pts: 2 * doublePungNumbers.length,
+                 detail: `Pungs/Kongs of the same number in two suits (${doublePungNumbers.join(', ')})` });
     }
   })();
   // 66 Two Concealed Pungs
@@ -1326,11 +1325,10 @@ function scoreCore(input) {
   (() => {
     const c = {};
     for (const sig of chowSignatures) c[sig] = (c[sig] || 0) + 1;
-    const hasDouble = Object.values(c).some(n => n === 2);
-    const hasTriple = Object.values(c).some(n => n >= 3);
-    if (hasDouble && !hasTriple) {
-      fan.push({ no: 69, name: 'Pure Double Chow', cn: '双同顺', pts: 1,
-                 detail: 'Two identical chows in the same suit' });
+    const pureDoubleChowCount = Object.values(c).filter(n => n === 2).length;
+    if (pureDoubleChowCount > 0) {
+      fan.push({ no: 69, name: 'Pure Double Chow', cn: '双同顺', pts: pureDoubleChowCount,
+                 detail: `${pureDoubleChowCount} pair(s) of identical chows in the same suit` });
     }
   })();
   // 70 Mixed Double Chow
@@ -1362,26 +1360,35 @@ function scoreCore(input) {
   })();
   // 71 Short Straight
   (() => {
+    let shortStraightCount = 0;
     for (const suit of ['m', 'p', 's']) {
       const starts = chowSignatures.filter(s => s.startsWith(suit)).map(s => Number(s.slice(1))).sort((a, b) => a - b);
-      for (let i = 0; i < starts.length; i++)
-        for (let j = i + 1; j < starts.length; j++)
-          if (starts[j] === starts[i] + 3) {
-            fan.push({ no: 71, name: 'Short Straight', cn: '连六', pts: 1,
-                       detail: 'Two consecutive chows in the same suit (six-tile straight)' });
-            return;
-          }
+      for (let i = 0; i < starts.length; i++) {
+        for (let j = i + 1; j < starts.length; j++) {
+          if (starts[j] === starts[i] + 3) shortStraightCount++;
+        }
+      }
+    }
+    if (shortStraightCount > 0) {
+      fan.push({ no: 71, name: 'Short Straight', cn: '连六', pts: shortStraightCount,
+                 detail: `${shortStraightCount} pair(s) of consecutive chows in the same suit` });
     }
   })();
   // 72 Two Terminal Chows
   (() => {
-    for (const suit of ['m', 'p', 's']) {
-      const starts = chowSignatures.filter(s => s.startsWith(suit)).map(s => Number(s.slice(1)));
-      if (starts.includes(1) && starts.includes(7)) {
-        fan.push({ no: 72, name: 'Two Terminal Chows', cn: '双龙会', pts: 1,
-                   detail: 'Chows 1-2-3 and 7-8-9 in the same suit' });
-        return;
-      }
+    const bySuit = {};
+    for (const sig of chowSignatures) {
+      const start = Number(sig.slice(1));
+      if (start !== 1 && start !== 7) continue;
+      const suit = sig[0];
+      bySuit[suit] = bySuit[suit] || { ones: 0, sevens: 0 };
+      bySuit[suit][start === 1 ? 'ones' : 'sevens']++;
+    }
+    const twoTerminalChowCount = Object.values(bySuit)
+      .reduce((count, chows) => count + chows.ones * chows.sevens, 0);
+    if (twoTerminalChowCount > 0) {
+      fan.push({ no: 72, name: 'Two Terminal Chows', cn: '双龙会', pts: twoTerminalChowCount,
+                 detail: `${twoTerminalChowCount} pair(s) of 1-2-3 and 7-8-9 chows in the same suit` });
     }
   })();
   // 73 Pung of Terminals (1 or 9 or Winds; Dragons score 2 via #59 instead)
@@ -1390,7 +1397,7 @@ function scoreCore(input) {
     const terminalNumPungs = groups.filter(g => (g.type === 'pung' || g.type === 'kong') && !isHonor(g.tiles[0]) && (numOf(g.tiles[0]) === 1 || numOf(g.tiles[0]) === 9)).length;
     if (windOrTerminalPungs + terminalNumPungs > 0 && nDragonPungs === 0) {
       fan.push({ no: 73, name: 'Pung of Terminals or Honors', cn: '幺九刻', pts: windOrTerminalPungs + terminalNumPungs,
-                 detail: `Pung/Kong of 1, 9, or Winds (${windOrTerminalPungs + terminalNumPungs})` });
+                 detail: `Pung/Kong of 1, 9, or Winds (x${windOrTerminalPungs + terminalNumPungs})` });
     }
   }
   // 74 Melded Kong
@@ -1686,8 +1693,14 @@ function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind)
 
       // Chow based
       case 13: // Pure Terminal Chows
-      case 72: // Two Terminal Chows
         gs = pickTerminalChows();
+        break;
+      case 72: // Two Terminal Chows
+        gs = chows.filter(g =>
+          [1, 7].includes(chowStart(g)) &&
+          findChow(chowSuit(g), 1) &&
+          findChow(chowSuit(g), 7)
+        );
         break;
       case 14:
       case 16:
@@ -1717,11 +1730,8 @@ function attachFanTiles(fan, groups, pair, winningTile, seatWind, prevalentWind)
       case 55: // Outside Hand
         keys = all.filter(k => isTerminal(k) || isHonor(k));
         break;
-      case 64: { // Tile Hog: the tile with 4 copies (count raw, not unique keys)
-        const raw = [...groups.flatMap(g => g.tiles), ...(pair || [])];
-        const counts = {};
-        raw.forEach(k => { counts[k] = (counts[k] || 0) + 1; });
-        keys = Object.keys(counts).filter(k => counts[k] === 4);
+      case 64: { // Tile Hog: each suit tile with 4 copies and no kong
+        keys = tileHogKeys(groups, handCounts(groups, pair));
         break;
       }
 

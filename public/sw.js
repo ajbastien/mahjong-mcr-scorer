@@ -1,8 +1,9 @@
 // Service Worker for offline PWA support (network-first, cache fallback)
-const CACHE = 'mcr-scorer-v34';
+const CACHE = 'mcr-scorer-v35';
 const ASSETS = [
   '/',
   '/index.html',
+  '/rules-coverage.html',
   '/manifest.json',
   '/css/app.css',
   '/js/ui.js',

@@ -620,7 +620,8 @@ t('Self-drawn point', {
     ],
     pair:['hE','hE'],
     winningTile:'hE',
-    winMethod:'discard'
+    winMethod:'discard',
+    winningTileGroup: 'pair'
   });
 
   check(
@@ -657,6 +658,25 @@ t('Self-drawn point', {
   //   r.fan.map(f => `${f.name}:${f.pts}`).join(', ')
   // );
 
+}
+
+{
+  const r = scoreHand({
+    groups:[
+      {type:'chow', concealed:true, tiles:['m1','m2','m3']},
+      {type:'chow', concealed:false, tiles:['m4','m5','m6']},
+      {type:'chow', concealed:true, tiles:['p1','p2','p3']},
+      {type:'chow', concealed:false, tiles:['p4','p5','p6']},
+    ],
+    pair:['hE','hE'],
+    winMethod:'selfdraw',
+  });
+
+  check(
+    'Two Short Straights score 2 points',
+    fanPoints(r, 'Short Straight') === 2,
+    `got=${fanPoints(r, 'Short Straight')}`
+  );
 }
 
 {
@@ -915,6 +935,55 @@ t('Self-drawn point', {
 {
   const r = scoreHand({
     groups:[
+      {type:'pung', concealed:true, tiles:['m1','m1','m1']},
+      {type:'pung', concealed:false, tiles:['p1','p1','p1']},
+      {type:'pung', concealed:true, tiles:['s2','s2','s2']},
+      {type:'pung', concealed:false, tiles:['m2','m2','m2']},
+    ],
+    pair:['hE','hE'],
+    winMethod:'selfdraw',
+  });
+
+  check(
+    'Two Double Pungs score 4 points',
+    fanPoints(r, 'Double Pung') === 4,
+    `got=${fanPoints(r, 'Double Pung')}`
+  );
+
+  // console.log(
+  //   r.fan.map(f => `${f.name}:${f.pts}`).join(', ')
+  // );
+
+}
+
+{
+  const r = scoreHand({
+    groups:[
+      {type:'chow', concealed:true, tiles:['m1','m2','m3']},
+      {type:'chow', concealed:true, tiles:['m7','m8','m9']},
+      {type:'chow', concealed:true, tiles:['p1','p2','p3']},
+      {type:'chow', concealed:true, tiles:['p7','p8','p9']},
+    ],
+    pair:['hE','hE'],
+    winMethod:'selfdraw',
+  });
+  const fan = r.fan.find(f => f.name === 'Two Terminal Chows');
+
+  check(
+    'Two Two Terminal Chow pairs score 2 points',
+    fan?.pts === 2,
+    `got=${fan?.pts || 0}`
+  );
+  check(
+    'Two Terminal Chow pairs highlight all matching chows',
+    fan?.tileRefs?.length === 12,
+    `got=${fan?.tileRefs?.length || 0} tile references`
+  );
+}
+
+{
+  const r = scoreHand({
+    groups:[
       {type:'pung', concealed:true, tiles:['hE','hE','hE']},
       {type:'pung', concealed:true, tiles:['m1','m1','m1']},
       {type:'chow', concealed:true, tiles:['m2','m3','m4']},
@@ -1038,7 +1107,25 @@ t('Self-drawn point', {
     hasFan(r,'Melded Hand'),
     r.fan.map(f => `${f.name}(${f.no}):${f.pts}`).join(', ')
   );
+}
 
+{
+  const r = scoreHand({
+    groups:[
+      {type:'chow', concealed:true, tiles:['m1','m2','m3']},
+      {type:'chow', concealed:true, tiles:['m1','m2','m3']},
+      {type:'chow', concealed:true, tiles:['p4','p5','p6']},
+      {type:'chow', concealed:true, tiles:['p4','p5','p6']},
+    ],
+    pair:['hE','hE'],
+    winMethod:'selfdraw',
+  });
+
+  check(
+    'Two Pure Double Chows score 2 points',
+    fanPoints(r, 'Pure Double Chow') === 2,
+    `got=${fanPoints(r, 'Pure Double Chow')}`
+  );
 }
 
 {
@@ -1069,6 +1156,30 @@ t('Self-drawn point', {
     'All Fives suppresses No Honors',
     !hasFan(r,'No Honors'),
   );
+
+}
+
+{
+  const r = scoreHand({
+    groups:[
+      {type:'pung', concealed:true, tiles:['m1','m1','m1']},
+      {type:'chow', concealed:false, tiles:['m1','m2','m3']},
+      {type:'pung', concealed:true, tiles:['p1','p1','p1']},
+      {type:'chow', concealed:false, tiles:['p1','p2','p3']},
+    ],
+    pair:['hE','hE'],
+    winMethod:'discard',
+  });
+
+  check(
+    'Two Tile Hogs score 4 points',
+    fanPoints(r, 'Tile Hog') === 4,
+    `got=${fanPoints(r, 'Tile Hog')}`
+  );
+
+  // console.log(
+  //   r.fan.map(f => `${f.name}:${f.pts}`).join(', ')
+  // );
 
 }
 

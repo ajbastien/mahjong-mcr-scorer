@@ -41,9 +41,11 @@
     <main class="main" id="main">
       <!-- Screen: Hand entry / scoring (freeform tile entry) -->
       <section class="screen" id="screenHand" aria-hidden="false">
+        <h5 id="entryPanelTitle">Add tiles</h5>
+        <div class="entry-current" id="entryCurrent"></div>
+        <div class="entry-total small muted" id="entryTotal">0 tiles</div>
         <div class="card entry-panel" id="entryPanel">
           <div class="entry-panel__top">
-            <h3 id="entryPanelTitle">Add tiles</h3>
             <div class="mode-toggle" role="radiogroup" aria-label="Tile type">
               <label class="mode-toggle__opt">
                 <input type="radio" name="tileMode" value="melded" checked>
@@ -56,8 +58,6 @@
             </div>
             <button class="btn btn--primary" id="btnEntryDone" type="button">Done</button>
           </div>
-          <div class="entry-current" id="entryCurrent"></div>
-          <div class="entry-total small muted" id="entryTotal">0 tiles</div>
         </div>
 
         <div class="entry-errors" id="entryErrors" style="display:none"></div>
