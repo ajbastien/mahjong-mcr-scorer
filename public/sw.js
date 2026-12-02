@@ -1,14 +1,16 @@
 // Service Worker for offline PWA support (network-first, cache fallback)
-const CACHE = 'mcr-scorer-v37';
-const ASSETS = [
+const CACHE = 'mcr-scorer-v39';
+const APP_SHELL = [
   '/',
   '/index.html',
-  '/rules-coverage.html',
   '/manifest.json',
   '/css/app.css',
   '/js/ui.js',
   '/js/scorer.js',
   '/js/complex_hands.js',
+];
+const OPTIONAL_ASSETS = [
+  '/rules-coverage.html',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
@@ -59,9 +61,24 @@ const ASSETS = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => Promise.allSettled(ASSETS.map((a) => c.add(a))))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await cache.addAll(APP_SHELL);
+
+      const results = await Promise.allSettled(
+        OPTIONAL_ASSETS.map((asset) => cache.add(asset))
+      );
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          console.warn(`Optional offline asset could not be cached: ${OPTIONAL_ASSETS[index]}`, result.reason);
+        }
+      });
+
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      clients.forEach((client) => client.postMessage({ type: 'OFFLINE_CACHE_READY' }));
+
+      await self.skipWaiting();
+    })()
   );
 });
 
@@ -79,14 +96,29 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
 
   e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+    (async () => {
+      try {
+        const response = await fetch(e.request);
+        if (response.ok) {
+          try {
+            const cache = await caches.open(CACHE);
+            await cache.put(e.request, response.clone());
+          } catch (error) {
+            console.warn(`Could not cache response for ${e.request.url}`, error);
+          }
         }
-        return res;
-      })
-      .catch(() => caches.match(e.request).then((r) => r || caches.match('/index.html')))
+        return response;
+      } catch (networkError) {
+        const cached = await caches.match(e.request);
+        if (cached) return cached;
+
+        if (e.request.mode === 'navigate') {
+          const appShell = await caches.match('/index.html') || await caches.match('/');
+          if (appShell) return appShell;
+        }
+
+        throw networkError;
+      }
+    })()
   );
 });

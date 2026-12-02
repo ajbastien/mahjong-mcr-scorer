@@ -1204,7 +1204,9 @@ t('Self-drawn point', {
       {type:'pung', concealed:true, tiles:['s4','s4','s4']},
     ],
     pair:['hE','hE'],
-    winMethod:'discard'
+    winMethod:'discard',
+    winningTile:'hE',
+    winningTileGroup:'pair'
   });
 
   check(
@@ -1227,6 +1229,26 @@ t('Self-drawn point', {
     !hasFan(r,'Two Concealed Pungs') && !hasFan(r,'Concealed Hand')
   );
 
+}
+
+{
+  const r = scoreHand({
+    groups:[
+      {type:'pung', concealed:true, tiles:['m1','m1','m1']},
+      {type:'pung', concealed:true, tiles:['m2','m2','m2']},
+      {type:'pung', concealed:true, tiles:['p3','p3','p3']},
+      {type:'pung', concealed:true, tiles:['s4','s4','s4']},
+    ],
+    pair:['hE','hE'],
+    winMethod:'discard',
+    winningTile:'m1',
+    winningTileGroup:0
+  });
+
+  check(
+    'Four Concealed Pungs requires a pair wait',
+    !hasFan(r,'Four Concealed Pungs')
+  );
 }
 
 {

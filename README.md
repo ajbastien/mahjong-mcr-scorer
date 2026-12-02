@@ -106,7 +106,13 @@ Example body:
 npm test
 ```
 
-Runs `test_scorer.mjs` against the scoring engine.
+Runs `test_scorer.mjs` against the scoring engine, including regression tests for fan detection and MCR non-repeat exclusions. Test output identifies fans by rule number and name.
+
+## Scoring and exclusions
+
+The scorer applies MCR fan exclusions so that a higher-value pattern does not also receive points for an overlapping lower-value pattern. For example, Two Concealed Kongs excludes Concealed Kong, Two Melded Kongs excludes Melded Kong, and Melded Hand excludes Single Wait. These rules are covered by the scorer tests.
+
+Exclusion handling is a curated subset of MCR overlap rules. Rare combinations may require manual adjudication; review the applicable MCR rules when a hand's result is uncertain.
 
 ## Project Structure
 

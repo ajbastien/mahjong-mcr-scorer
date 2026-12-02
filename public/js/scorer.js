@@ -612,6 +612,7 @@ function scoreCore(input) {
   const suitsPresent = [...new Set(suitTiles.map(suitOf))];
   const nSuits = suitsPresent.length;
   const winningTileGroup = input.winningTileGroup;
+  const winningTileCompletesPair = !winningTile || winningTileGroup === 'pair';
 
   // ---- Pung / Kong structure summaries ----
   const pungSignatures = groups
@@ -738,9 +739,9 @@ function scoreCore(input) {
                detail: 'All sets and pair are Honor tiles' });
   }
   // 12 Four Concealed Pungs/Kongs
-  if (nConcealedPungs + nConcealedKongs === 4) {
+  if (nConcealedPungs + nConcealedKongs === 4 && winningTileCompletesPair) {
     fan.push({ no: 12, name: 'Four Concealed Pungs', cn: '四暗刻', pts: 64,
-               detail: 'Four concealed Pungs or Kongs' });
+               detail: 'Four concealed Pungs or Kongs, with the winning tile completing the pair' });
   }
   // 13 Pure Terminal Chows: 123 & 789 twice in one suit + pair of 5s
   (() => {
