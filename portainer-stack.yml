@@ -1,15 +1,17 @@
-version: "3.8"
-
 services:
   mahjong-scorer:
     image: ghcr.io/ajbastien/mahjong-mcr-scorer:latest
     container_name: mahjong-mcr-scorer
     restart: unless-stopped
+    user: "1000:1000"
     ports:
       - "3000:3000"
     environment:
       NODE_ENV: production
       PORT: "3000"
+      SQLITE_PATH: /app/data/games.sqlite
+    volumes:
+      - "/home/user1/mahjong_scorer/data:/app/data"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 30s

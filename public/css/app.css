@@ -60,6 +60,7 @@ body { user-select: auto; overflow-x: hidden; }
   display: grid; place-items: center;
   cursor: pointer;
 }
+.icon-btn:disabled { opacity: 0.55; cursor: wait; }
 .icon-btn:active { background: #334155; }
 .app-header h1 {
   font-size: 19px; margin: 0; letter-spacing: -0.5px;
@@ -256,6 +257,7 @@ body { user-select: auto; overflow-x: hidden; }
 .field-row {
   display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;
 }
+.field-row[hidden] { display: none; }
 .field-row label {
   font-size: 13px; color: var(--muted); min-width: 95px; flex-shrink: 0;
 }
@@ -266,6 +268,12 @@ select {
   -webkit-appearance: none; appearance: none;
 }
 select:focus { outline: 2px solid var(--accent); }
+input[type="text"], input[type="number"], input[type="date"] {
+  flex: 1; min-width: 120px; background: var(--surface);
+  border: 1px solid var(--border); color: var(--text);
+  padding: 8px 10px; border-radius: 10px; font-size: 14px;
+}
+input:focus { outline: 2px solid var(--accent); }
 
 /* Result */
 .result-card { margin-top: 14px; animation: fadeIn 0.25s ease; }
@@ -303,6 +311,7 @@ select:focus { outline: 2px solid var(--accent); }
 .fan-item__detail { color: var(--muted); font-size: 0.8em; margin-left: 10px; }
 
 .result-footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.btn-fullwidth { width: 100%; margin-top: 12px; }
 .small { font-size: 13px; color: var(--muted); }
 .warn { color: #fca5a5; }
 
@@ -467,10 +476,91 @@ dialog.modal::backdrop { display: none; }
   border-radius: var(--radius); display: flex; flex-direction: column;
   box-shadow: var(--shadow);
 }
+.modal-scroll { flex: 1; overflow-y: auto; padding: 0 18px 18px; }
+.modal-scroll > .field-row { margin-top: 10px; }
+.modal-scroll > .btn { margin: 4px 0 12px; }
+.new-game-form {
+  margin: 0 0 16px; padding: 12px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--surface);
+}
+.new-game-form h3, .game-current h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); }
+.new-game-form .field-row label { min-width: 130px; }
+.game-current { padding-top: 10px; }
+.game-score-row {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 7px 10px; margin-bottom: 5px;
+  border-radius: 8px; background: var(--surface); font-size: 14px;
+}
+.game-score-row strong { font-variant-numeric: tabular-nums; }
+.payout-preview {
+  margin: 12px 0; padding: 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface);
+}
+.payout-preview h3 { margin: 0 0 6px; font-size: 14px; }
+.payout-preview__row, .payout-preview__total {
+  display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 14px;
+}
+.payout-preview__row { border-bottom: 1px solid var(--border); }
+.payout-preview__total { margin-top: 4px; padding-top: 8px; font-weight: 600; }
+.game-screen-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.game-screen-header h2 { margin: 0; font-size: 19px; }
+.game-screen-header p { margin: 2px 0 0; }
+.game-list { display: flex; flex-direction: column; gap: 10px; }
+.game-list-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--card); color: var(--text);
+}
+.game-list-item__open {
+  flex: 1; min-width: 0; padding: 0; border: 0;
+  background: transparent; color: inherit; text-align: left; cursor: pointer;
+}
+.game-list-item__open:active { background: var(--surface); }
+.game-list-item__open h3 { margin: 0 0 4px; font-size: 15px; }
+.game-list-item__open p { margin: 4px 0; }
+.game-list-item__scores { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; }
+.delete-icon {
+  flex: 0 0 auto; padding: 7px 9px; border: 1px solid var(--border);
+  border-radius: 8px; background: transparent; color: var(--red);
+  font-size: 17px; line-height: 1; cursor: pointer;
+}
+.delete-icon:active { background: var(--surface); }
+.game-detail-back { margin-bottom: 8px; }
+.game-detail-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 12px 0 18px; }
+.game-detail-stat { padding: 9px 10px; border-radius: 9px; background: var(--surface); }
+.game-detail-stat span, .game-detail-player small { display: block; color: var(--muted); font-size: 12px; }
+.game-detail-stat strong { font-variant-numeric: tabular-nums; }
+.game-detail-players { margin-bottom: 18px; }
+.game-detail-player { padding: 9px 10px; border-bottom: 1px solid var(--border); }
+.game-detail-player__values { display: flex; justify-content: space-between; gap: 8px; }
+.game-detail-player__values strong { font-variant-numeric: tabular-nums; }
+.scoring-event {
+  padding: 12px; margin: 10px 0; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--surface);
+}
+.scoring-event__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.scoring-event h3 { margin: 0 0 6px; font-size: 14px; }
+.scoring-event p { margin: 6px 0; }
+.event-hand { margin: 8px 0; }
+.event-hand-group { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.event-hand-label { min-width: 76px; color: var(--muted); font-size: 12px; }
+.event-hand-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.event-hand-tile-text { padding: 2px 4px; border-radius: 3px; background: var(--surface); font-size: 12px; }
+.event-fans { margin: 6px 0; padding-left: 20px; font-size: 13px; }
+.event-fans li { margin: 3px 0; }
 .modal-close {
   position: absolute; top: 10px; right: 12px;
   background: transparent; border: none; color: var(--muted); font-size: 24px; cursor: pointer;
 }
+.confirm-delete-panel {
+  top: auto; bottom: 0; left: 0; right: 0;
+  height: auto; border-radius: 18px 18px 0 0;
+}
+.confirm-delete-copy { padding: 20px 18px 10px; }
+.modal-panel .confirm-delete-copy h2 { margin: 0 0 8px; font-size: 18px; }
+.confirm-delete-copy p { margin: 0; }
+.confirm-delete-actions { display: flex; gap: 10px; padding: 12px 18px 20px; }
+.confirm-delete-actions .btn { flex: 1; padding: 12px; }
 .modal-panel h2 { margin: 18px 18px 8px; font-size: 17px; }
 .rules-content { flex: 1; overflow-y: auto; padding: 0 18px; font-size: 14px; color: var(--text); }
 .rules-content h3 { font-size: 14px; color: var(--accent); margin: 14px 0 6px; text-transform: uppercase; letter-spacing: 0.3px; }

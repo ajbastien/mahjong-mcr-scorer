@@ -12,9 +12,11 @@
  *      controls and the score are shown. "Edit tiles" returns to entry.
  */
 
+import { initializeGameTracking } from './game-tracker-ui.js';
+
 export function init({
   scoreHand, decomposeHand, tileDef, tileKey, parseKey,
-  SUITS, HONORS, FLOWERS, tileImage,
+  SUITS, HONORS, FLOWERS, tileImage, createGameData, calculateMcrPayouts,
 }) {
   const $ = (id) => document.getElementById(id);
 
@@ -36,6 +38,7 @@ export function init({
     },
     decomposition: null,
     currentFan: [],
+    currentScoring: null,
   };
 
   // ---------------- Refs ----------------
@@ -57,6 +60,7 @@ export function init({
     handReading: $('handReading'),
 
     resultCard: $('resultCard'),
+    btnRecordScore: $('btnRecordScore'),
     fanList: $('fanList'),
     badgeWinnable: $('badgeWinnable'),
     badgeTotal: $('badgeTotal'),
@@ -80,6 +84,7 @@ export function init({
     btnCloseRulesBottom: $('btnCloseRulesBottom'),
     btnMenu: $('btnMenu'),
     menuPanel: $('menuPanel'),
+    menuGames: $('menuGames'),
     menuRules: $('menuRules'),
     rulesContent: $('rulesContent'),
     toast: $('toast'),
@@ -95,6 +100,7 @@ export function init({
     winTileGrid: $('winTileGrid'),
     winTileHint: $('winTileHint'),
   };
+  let openGamesView = () => {};
 
   const modeRadios = Array.from(document.querySelectorAll('input[name="tileMode"]'));
 
@@ -595,6 +601,8 @@ export function init({
   }
 
   function renderResult(result) {
+    state.currentScoring = result;
+    refs.btnRecordScore.style.display = result.valid && result.winnable ? 'block' : 'none';
     if (!result.valid) {
       refs.resultCard.style.display = 'block';
       refs.badgeWinnable.textContent = 'Invalid hand';
@@ -731,6 +739,10 @@ export function init({
     closeMenu();
     openRules();
   });
+  refs.menuGames.addEventListener('click', () => {
+    closeMenu();
+    openGamesView();
+  });
   document.addEventListener('click', (e) => {
     if (refs.menuPanel.hidden) return;
     if (refs.menuPanel.contains(e.target) || refs.btnMenu.contains(e.target)) return;
@@ -776,4 +788,13 @@ export function init({
   renderEntryTotal();
   renderHandStrip();
   renderPicker();
+  const gameTracking = initializeGameTracking({
+    createGameData,
+    calculateMcrPayouts,
+    tileImage,
+    getHandPayload: buildPayload,
+    getScoring: () => state.currentScoring,
+    toast,
+  });
+  openGamesView = gameTracking.openGames;
 }

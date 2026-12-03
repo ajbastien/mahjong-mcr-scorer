@@ -19,11 +19,16 @@
     <header class="app-header">
       <button class="icon-btn" id="btnMenu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="menuPanel">&#9776;</button>
       <h1>MCR <span class="sub">Scorer</span></h1>
+      <button class="icon-btn" id="btnSyncGames" aria-label="Synchronize games" title="Synchronize games">&#8635;</button>
       <button class="icon-btn" id="btnClear" aria-label="Clear hand">&#128465;</button>
     </header>
 
     <!-- Hamburger menu -->
     <div class="menu-panel" id="menuPanel" hidden>
+      <button class="menu-item" id="menuGames" type="button">
+        <span class="menu-item__icon">&#127922;</span>
+        <span>Games</span>
+      </button>
       <button class="menu-item" id="menuRules" type="button">
         <span class="menu-item__icon">&#128218;</span>
         <span>Rules &amp; scoring</span>
@@ -130,6 +135,30 @@
             <div class="small">Base: <span id="valBase">0</span> &nbsp;|&nbsp; Flowers: <span id="valFlowers">0</span></div>
             <div class="small warn" id="valMin8" style="display:none">Needs 8+ points to win (flowers excluded)</div>
           </div>
+          <button class="btn btn--primary btn-fullwidth" id="btnRecordScore" type="button" style="display:none">Record score to a game</button>
+        </div>
+      </section>
+
+      <section class="screen" id="screenGames" aria-hidden="true">
+        <div id="gameListView">
+          <div class="game-screen-header">
+            <button class="btn btn--ghost" id="btnGamesBackToScorer" type="button">Back to scorer</button>
+            <div>
+              <h2>Games</h2>
+              <p class="small muted">Browse games and review scores and scoring events.</p>
+            </div>
+          </div>
+          <div class="game-list" id="gamesList"></div>
+        </div>
+        <div id="gameDetailView" hidden>
+          <button class="btn btn--ghost game-detail-back" id="btnGameDetailBack" type="button">All games</button>
+          <h2 id="gameDetailTitle"></h2>
+          <p class="small muted" id="gameDetailMeta"></p>
+          <div class="game-detail-stats" id="gameDetailStats"></div>
+          <h3>Player stats</h3>
+          <div class="game-detail-players" id="gameDetailPlayers"></div>
+          <h3>Scoring events</h3>
+          <div id="gameDetailEvents"></div>
         </div>
       </section>
 
@@ -160,6 +189,75 @@
       </div>
     </dialog>
 
+    <!-- Record a scored hand in a local or synchronized game -->
+    <dialog class="modal" id="modalRecordGame">
+      <div class="modal-backdrop" id="backdropRecordGame"></div>
+      <div class="modal-panel">
+        <button class="modal-close" id="btnCloseRecordGame" aria-label="Close">&#10006;</button>
+        <h2>Record score to a game</h2>
+        <div class="modal-scroll">
+          <div class="field-row">
+            <label for="recordGameSelect">Game</label>
+            <select id="recordGameSelect"></select>
+          </div>
+          <button class="btn btn--ghost" id="btnNewGame" type="button">Add a new game</button>
+          <form id="newGameForm" class="new-game-form" hidden>
+            <h3>New game</h3>
+            <div class="field-row">
+              <label for="newGamePlayerCount">Human players</label>
+              <select id="newGamePlayerCount">
+                <option value="2">2 players (plus two hidden dummy seats)</option>
+                <option value="4">4 players</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="newGameDate">Game date</label>
+              <input id="newGameDate" type="date" required>
+            </div>
+            <div class="field-row">
+              <label for="newGameStartingPoints">Starting points per seat</label>
+              <input id="newGameStartingPoints" type="number" step="1" value="500" required>
+            </div>
+            <div id="newGamePlayerFields"></div>
+            <button class="btn btn--primary" type="submit">Create game</button>
+          </form>
+
+          <div class="game-current" id="recordGameDetails">
+            <h3>Current scores</h3>
+            <div id="recordGameScores"></div>
+            <button class="btn btn--ghost" id="btnShowGameEvents" type="button">Show scoring events</button>
+            <div class="field-row">
+              <label for="recordWinner">Winner</label>
+              <select id="recordWinner"></select>
+            </div>
+            <div class="field-row" id="recordDiscarderRow">
+              <label for="recordDiscarder">Discard player</label>
+              <select id="recordDiscarder"></select>
+            </div>
+            <section class="payout-preview" id="recordPayoutPreview" aria-live="polite" hidden>
+              <h3 id="recordPayoutTitle">Points paid to winner</h3>
+              <div id="recordPayoutRows"></div>
+              <div class="payout-preview__total">
+                <span>Total received</span>
+                <strong id="recordPayoutTotal"></strong>
+              </div>
+            </section>
+            <button class="btn btn--primary btn-fullwidth" id="btnConfirmRecordScore" type="button">Record hand score</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Scoring event history for a selected game -->
+    <dialog class="modal" id="modalGameEvents">
+      <div class="modal-backdrop" id="backdropGameEvents"></div>
+      <div class="modal-panel">
+        <button class="modal-close" id="btnCloseGameEvents" aria-label="Close">&#10006;</button>
+        <h2 id="gameEventsTitle">Scoring events</h2>
+        <div class="modal-scroll" id="gameEventsList"></div>
+      </div>
+    </dialog>
+
     <!-- Confirm clear modal -->
     <dialog class="modal" id="modalClear">
       <div class="modal-backdrop" id="backdropClear"></div>
@@ -175,16 +273,32 @@
       </div>
     </dialog>
 
+    <dialog class="modal" id="modalConfirmDelete" aria-labelledby="confirmDeleteTitle" aria-describedby="confirmDeleteMessage">
+      <div class="modal-backdrop" id="backdropConfirmDelete"></div>
+      <div class="modal-panel confirm-delete-panel">
+        <div class="confirm-delete-copy">
+          <h2 id="confirmDeleteTitle">Delete?</h2>
+          <p class="small muted" id="confirmDeleteMessage"></p>
+        </div>
+        <div class="confirm-delete-actions">
+          <button class="btn" id="btnCancelDelete" type="button">Cancel</button>
+          <button class="btn btn--danger" id="btnConfirmDelete" type="button">Delete</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- Toast -->
     <div class="toast" id="toast" aria-live="polite"></div>
   </div>
 
   <script type="module">
     import { scoreHand, decomposeHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage } from '/js/scorer.js';
+    import { createGameData } from '/js/game-data.js';
+    import { calculateMcrPayouts } from '/js/game-rules.js';
     import * as ui from '/js/ui.js';
 
     // Bootstrap
-    ui.init({ scoreHand, decomposeHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage });
+    ui.init({ scoreHand, decomposeHand, TILE_DEFS, tileDef, tileKey, parseKey, SUITS, HONORS, FLOWERS, tileImage, createGameData, calculateMcrPayouts });
   </script>
 </body>
 </html>
